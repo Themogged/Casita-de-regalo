@@ -10,7 +10,7 @@ from django.urls import reverse
 from django.views.decorators.cache import never_cache
 
 from asistente.memory import get_memory_profile
-from carrito.services import cart_snapshot, get_cart_for_request
+from carrito.services import cart_snapshot, find_cart_for_request, get_cart_for_request
 from pedidos.models import Pedido
 from tienda_regalos.middleware import client_ip
 
@@ -84,7 +84,7 @@ def signup(request):
 @login_required
 def profile(request):
     memory_profile = get_memory_profile(request.user)
-    cart = get_cart_for_request(request)
+    cart = find_cart_for_request(request)
     orders = Pedido.objects.filter(usuario=request.user).prefetch_related("items").order_by("-fecha")[:8]
     return render(
         request,
@@ -110,7 +110,7 @@ def update_profile(request):
     else:
         messages.error(request, "Revisa los datos del perfil.")
         memory_profile = get_memory_profile(request.user)
-        cart = get_cart_for_request(request)
+        cart = find_cart_for_request(request)
         orders = Pedido.objects.filter(usuario=request.user).prefetch_related("items").order_by("-fecha")[:8]
         return render(
             request,

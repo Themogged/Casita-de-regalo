@@ -11,6 +11,7 @@ from django.urls import reverse
 
 from tienda_regalos.formatting import format_cop
 
+from .context_processors import ASSISTANT_CATALOG_CACHE_KEY
 from .models import Categoria, Producto
 from .whatsapp import DEFAULT_ASSISTANCE_MESSAGE, PAYMENT_DATA_MESSAGE, build_whatsapp_url
 
@@ -72,7 +73,7 @@ def _get_openai_model():
 
 
 def _serialize_catalog_context():
-    cache_key = "assistant.catalog.context"
+    cache_key = ASSISTANT_CATALOG_CACHE_KEY
     cached_context = cache.get(cache_key)
     if cached_context:
         return cached_context

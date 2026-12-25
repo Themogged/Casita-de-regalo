@@ -655,3 +655,31 @@ class CarritoViewsTests(TestCase):
         transition_order_status(order, Pedido.Estado.CANCELADO, manage_stock=True)
         self.producto.refresh_from_db()
         self.assertEqual(self.producto.stock, 3)
+
+    def test_ver_carrito_anonimo_no_crea_carrito_vacio(self):
+        from carrito.models import Carrito
+
+        Carrito.objects.all().delete()
+        response = self.client.get(reverse("ver_carrito"), secure=True)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(Carrito.objects.count(), 0)
+
+    def test_cleanup_empty_carts_elimina_solo_vacios_antiguos(self):
+        from datetime import timedelta
+        from io import StringIO
+        from django.core.management import call_command
+        from django.utils import timezone
+        from carrito.models import Carrito, CarritoItem
+
+        old_empty = Carrito.objects.create(session_key="old-empty-key")
+        Carrito.objects.filter(pk=old_empty.pk).update(actualizado=timezone.now() - timedelta(days=30))
+        fresh_empty = Carrito.objects.create(session_key="fresh-empty-key")
+        old_full = Carrito.objects.create(session_key="old-full-key")
+        CarritoItem.objects.create(carrito=old_full, producto=self.producto, cantidad=1)
+        Carrito.objects.filter(pk=old_full.pk).update(actualizado=timezone.now() - timedelta(days=30))
+
+        call_command("cleanup_empty_carts", days=14, stdout=StringIO())
+
+        self.assertFalse(Carrito.objects.filter(pk=old_empty.pk).exists())
+        self.assertTrue(Carrito.objects.filter(pk=fresh_empty.pk).exists())
+        self.assertTrue(Carrito.objects.filter(pk=old_full.pk).exists())

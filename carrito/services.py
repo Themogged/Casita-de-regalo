@@ -51,6 +51,21 @@ def _ensure_session_key(request):
     return request.session.session_key
 
 
+def find_cart_for_request(request):
+    """Read-only cart lookup that never creates an empty Carrito row in the database."""
+    if request.user.is_authenticated:
+        return Carrito.objects.filter(usuario=request.user).first()
+    stored_cart_id = request.session.get(PERSISTENT_CART_SESSION_KEY)
+    if stored_cart_id:
+        cart = Carrito.objects.filter(pk=stored_cart_id, usuario__isnull=True).first()
+        if cart:
+            return cart
+    session_key = request.session.session_key
+    if session_key:
+        return Carrito.objects.filter(session_key=session_key, usuario__isnull=True).first()
+    return None
+
+
 @transaction.atomic
 def get_cart_for_request(request, *, mirror_session=True):
     session_key = _ensure_session_key(request)
@@ -82,11 +97,11 @@ def get_cart_for_request(request, *, mirror_session=True):
 
     request.session[PERSISTENT_CART_SESSION_KEY] = cart.pk
     legacy = normalize_cart_mapping(request.session.get(LEGACY_CART_SESSION_KEY, {}))
-    if legacy:
-        if not cart.items.exists():
-            import_legacy_cart(cart, legacy)
-        elif mirror_session:
-            mirror_cart_to_session(request, cart)
+    if legacy and not cart.items.exists():
+        import_legacy_cart(cart, legacy)
+    elif legacy and not mirror_session:
+        request.session.pop(LEGACY_CART_SESSION_KEY, None)
+        request.session.modified = True
     if mirror_session:
         mirror_cart_to_session(request, cart)
     return cart
@@ -352,11 +367,23 @@ def update_item_personalization(item, post_data, uploaded_files=None):
     return item
 
 
-_format_cop = format_cop
+def empty_cart_snapshot():
+    return {
+        "items": [],
+        "units": 0,
+        "references": 0,
+        "total_label": format_cop(0),
+        "is_empty": True,
+        "cart_url": reverse("ver_carrito"),
+        "catalog_url": reverse("catalogo") + "#catalogo",
+        "checkout_url": reverse("ver_carrito") + "#checkout-details-title",
+    }
 
 
 def cart_snapshot(request, cart=None, *, items=None):
-    cart = cart or get_cart_for_request(request)
+    cart = cart if cart is not None else find_cart_for_request(request)
+    if cart is None:
+        return empty_cart_snapshot()
     cart_items = (
         list(items)
         if items is not None
@@ -377,11 +404,11 @@ def cart_snapshot(request, cart=None, *, items=None):
                 "name": product.nombre,
                 "category": product.categoria.nombre if product.categoria else "Detalle",
                 "image_url": optimized_image_url(product.imagen.url) if product.imagen else "",
-                "price_label": _format_cop(product.precio),
+                "price_label": format_cop(product.precio),
                 "quantity": item.cantidad,
                 "stock": product.stock,
                 "can_increase": units_by_product[product.pk] < product.stock,
-                "subtotal_label": _format_cop(item.subtotal),
+                "subtotal_label": format_cop(item.subtotal),
                 "personalization": item.personalization_summary,
                 "personalization_data": {
                     "text": item.texto_personalizado,
@@ -403,7 +430,7 @@ def cart_snapshot(request, cart=None, *, items=None):
         "items": serialized_items,
         "units": sum(item.cantidad for item in cart_items),
         "references": len(cart_items),
-        "total_label": _format_cop(total),
+        "total_label": format_cop(total),
         "is_empty": not cart_items,
         "cart_url": reverse("ver_carrito"),
         "catalog_url": reverse("catalogo") + "#catalogo",

@@ -184,3 +184,37 @@ class PedidoAdminReportTests(TestCase):
         # 2026-12-24 02:30 UTC == 2026-12-23 21:30 America/Bogota (UTC-5)
         utc_dt = datetime(2026, 12, 24, 2, 30, tzinfo=dt_timezone.utc)
         self.assertEqual(format_fecha(utc_dt), "2026-12-23 21:30")
+
+    def test_admin_save_model_reconcilia_stock_en_modo_diferido(self):
+        from django.contrib.admin.sites import AdminSite
+        from django.test import RequestFactory, override_settings
+        from pedidos.admin import PedidoAdmin
+        from productos.models import Producto
+
+        producto = Producto.objects.create(nombre="Caja diferida", precio=Decimal("50000"), stock=5)
+        pedido = Pedido.objects.create(total=Decimal("100000"), estado=Pedido.Estado.PENDIENTE)
+        PedidoItem.objects.create(
+            pedido=pedido,
+            producto=producto,
+            producto_nombre=producto.nombre,
+            cantidad=2,
+            precio=producto.precio,
+        )
+
+        class DummyForm:
+            changed_data = ["estado"]
+
+        admin_instance = PedidoAdmin(Pedido, AdminSite())
+        request = RequestFactory().post("/admin/pedidos/pedido/")
+        request.user = self.admin_user
+
+        with override_settings(RESERVE_STOCK_ON_QUOTE=False):
+            pedido.estado = Pedido.Estado.CONFIRMADO
+            admin_instance.save_model(request, pedido, DummyForm(), change=True)
+            producto.refresh_from_db()
+            self.assertEqual(producto.stock, 3)
+
+            pedido.estado = Pedido.Estado.CANCELADO
+            admin_instance.save_model(request, pedido, DummyForm(), change=True)
+            producto.refresh_from_db()
+            self.assertEqual(producto.stock, 5)

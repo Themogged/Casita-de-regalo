@@ -5,7 +5,7 @@ from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
 
-from tienda_regalos.formatting import format_phone_display
+from tienda_regalos.formatting import format_cop, format_phone_display
 
 from .models import Producto
 from .selectors import (
@@ -23,7 +23,6 @@ from .selectors import (
     get_featured_products,
     paginate_products,
 )
-from .templatetags.moneda import cop as format_cop
 from .whatsapp import build_whatsapp_url
 
 

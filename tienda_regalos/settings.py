@@ -26,6 +26,9 @@ _DEV_COMMANDS = {
     "check",
     "createsuperuser",
     "collectstatic",
+    "cleanup_empty_carts",
+    "audit_unused_media",
+    "optimize_media_images",
 }
 _CLI_SCRIPT = Path(sys.argv[0]).name.lower() if sys.argv else ""
 _CLI_SUBCMD = sys.argv[1].lower() if len(sys.argv) > 1 else ""

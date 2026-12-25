@@ -114,6 +114,8 @@ class SecurityHeadersMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
+        is_admin = request.path.startswith("/admin/")
+        script_src = "script-src 'self' 'unsafe-inline'" if is_admin else "script-src 'self'"
         csp_parts = [
             "default-src 'self'",
             "base-uri 'self'",
@@ -123,7 +125,7 @@ class SecurityHeadersMiddleware:
             "media-src 'self'",
             "font-src 'self' data: https://fonts.gstatic.com",
             "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-            "script-src 'self' 'unsafe-inline'",
+            script_src,
             "connect-src 'self'",
             "form-action 'self'",
         ]

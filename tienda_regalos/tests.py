@@ -329,3 +329,16 @@ class SecurityRegressionTests(TestCase):
         self.assertEqual(format_cop("81000", with_suffix=True), "$81.000 COP")
         self.assertEqual(format_phone_display("+57 311-626-2155"), "+57 311 626 2155")
         self.assertTrue(build_whatsapp_url("hola", number="+57 311-626-2155").startswith("https://wa.me/573116262155?"))
+
+    def test_csp_storefront_sin_unsafe_inline_en_script_src(self):
+        for route in (reverse("inicio"), reverse("disena_regalo")):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                csp = response["Content-Security-Policy"]
+                script_src = next(p.strip() for p in csp.split(";") if p.strip().startswith("script-src"))
+                self.assertEqual(script_src, "script-src 'self'")
+
+        admin_response = self.client.get("/admin/login/")
+        admin_csp = admin_response["Content-Security-Policy"]
+        admin_script_src = next(p.strip() for p in admin_csp.split(";") if p.strip().startswith("script-src"))
+        self.assertIn("'unsafe-inline'", admin_script_src)

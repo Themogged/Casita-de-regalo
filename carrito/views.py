@@ -23,9 +23,12 @@ from tienda_regalos.security import atomic_rate_hit
 from .forms import CheckoutForm
 from .models import Carrito, CarritoItem
 from .services import (
+    LEGACY_CART_SESSION_KEY,
     add_configured_item,
     cart_snapshot,
     clear_cart,
+    empty_cart_snapshot,
+    find_cart_for_request,
     get_cart_for_request,
     mirror_cart_to_session,
     update_item_personalization,
@@ -188,7 +191,20 @@ def agregar_al_carrito(request, producto_id):
 
 @require_GET
 def ver_carrito(request):
-    cart = get_cart_for_request(request, mirror_session=False)
+    cart = find_cart_for_request(request)
+    if cart is None and request.session.get(LEGACY_CART_SESSION_KEY):
+        cart = get_cart_for_request(request, mirror_session=False)
+    if cart is None:
+        return render(
+            request,
+            "carrito.html",
+            {
+                "productos": [],
+                "total": Decimal("0.00"),
+                "checkout_prefill": request.session.get("checkout_prefill", {}),
+                "cart_snapshot": empty_cart_snapshot(),
+            },
+        )
     persistent_items = list(cart.items.select_related("producto", "producto__categoria"))
     units_by_product = {}
     for item in persistent_items:

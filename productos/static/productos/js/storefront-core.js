@@ -1,4 +1,12 @@
 const storefrontLinks = document.currentScript.dataset;
+const parseJsonResponse = async (response) => {
+    const contentType = response.headers.get('content-type') || '';
+    if (!contentType.includes('application/json')) {
+        throw new Error('Unexpected non-JSON response');
+    }
+    return response.json();
+};
+
 const initMobileMenu = () => {
             const header = document.querySelector('.site-header');
             const toggle = document.querySelector('[data-menu-toggle]');
@@ -1228,11 +1236,7 @@ const initMobileMenu = () => {
                         body: new FormData(cartUpdateForm),
                     });
 
-                    const contentType = response.headers.get('content-type') || '';
-                if (!contentType.includes('application/json')) {
-                    throw new Error('Unexpected non-JSON response');
-                }
-                const data = await response.json();
+                    const data = await parseJsonResponse(response);
                     updateCartPageState(data);
                     document.dispatchEvent(new CustomEvent('cart:updated', { detail: data }));
                     const updateOk = response.ok && data.ok !== false;
@@ -1294,11 +1298,7 @@ const initMobileMenu = () => {
                         body: new FormData(checkoutForm),
                     });
 
-                    const contentType = response.headers.get('content-type') || '';
-                if (!contentType.includes('application/json')) {
-                    throw new Error('Unexpected non-JSON response');
-                }
-                const data = await response.json();
+                    const data = await parseJsonResponse(response);
                     const checkoutOk = response.ok && data.ok !== false;
                     showToast(
                         data.message || 'Preparando tu pedido...',
@@ -1371,11 +1371,7 @@ const initMobileMenu = () => {
                     body: new FormData(form),
                 });
 
-                const contentType = response.headers.get('content-type') || '';
-                if (!contentType.includes('application/json')) {
-                    throw new Error('Unexpected non-JSON response');
-                }
-                const data = await response.json();
+                const data = await parseJsonResponse(response);
                 showAddToCartToast(data, response);
                 document.dispatchEvent(new CustomEvent('cart:updated', {
                     detail: data,

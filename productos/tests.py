@@ -1135,3 +1135,21 @@ class UltraCorreccionRegressionTests(TestCase):
         self.assertIsNone(cache.get(CATEGORIES_MENU_CACHE_KEY))
         self.assertIsNone(cache.get(ASSISTANT_CATALOG_CACHE_KEY))
 
+    def test_storefront_usa_scripts_externos_sin_inline(self):
+        import re
+
+        product = Producto.objects.create(nombre="Caja JS externo", precio=45000, stock=3)
+        for url, expected_js in (
+            (reverse("disena_regalo"), "designer.js"),
+            (reverse("detalle_producto", args=[product.pk]), "product-gallery.js"),
+        ):
+            with self.subTest(url=url):
+                response = self.client.get(url)
+                html = response.content.decode("utf-8")
+                self.assertIn(expected_js, html)
+                inline_scripts = re.findall(
+                    r"<script(?![^>]*\bsrc=)(?![^>]*application/ld\+json)[^>]*>",
+                    html,
+                    flags=re.IGNORECASE,
+                )
+                self.assertEqual(inline_scripts, [])

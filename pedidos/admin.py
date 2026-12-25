@@ -255,16 +255,34 @@ class PedidoAdmin(admin.ModelAdmin):
     def exportar_seleccion_pdf(self, request, queryset):
         return self._build_pdf_response(queryset.order_by("-fecha"), "pedidos-seleccion")
 
+    def save_model(self, request, obj, form, change):
+        manage_stock = not getattr(settings, "RESERVE_STOCK_ON_QUOTE", True)
+        if change and manage_stock and "estado" in form.changed_data:
+            new_status = obj.estado
+            previous = Pedido.objects.filter(pk=obj.pk).only("estado").first()
+            if previous and previous.estado != new_status:
+                obj.estado = previous.estado
+                try:
+                    updated = transition_order_status(obj, new_status, manage_stock=True)
+                    obj.estado = updated.estado
+                    return
+                except ValidationError as exc:
+                    self.message_user(
+                        request,
+                        f"Pedido #{obj.pk}: {exc.messages[0]}",
+                        level=messages.ERROR,
+                    )
+                    return
+        super().save_model(request, obj, form, change)
+
     def _bulk_transition(self, request, queryset, new_status, label):
         manage_stock = not getattr(settings, "RESERVE_STOCK_ON_QUOTE", True)
         actualizados = 0
-        errores = 0
         for pedido in queryset:
             try:
                 transition_order_status(pedido, new_status, manage_stock=manage_stock)
                 actualizados += 1
             except ValidationError as exc:
-                errores += 1
                 self.message_user(
                     request,
                     f"Pedido #{pedido.pk}: {exc.messages[0]}",
