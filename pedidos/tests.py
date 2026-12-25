@@ -147,3 +147,40 @@ class PedidoAdminReportTests(TestCase):
         self.assertIn(b"Estado de pedidos", response.content)
         self.assertIn(b"Top productos", response.content)
         self.assertIn(b"Detalle de pedidos", response.content)
+
+    def test_reportes_maneja_fecha_invalida_sin_error_500(self):
+        response = self.client.get(
+            reverse("admin:pedidos_pedido_reportes"),
+            {"fecha_desde": "no-es-fecha", "fecha_hasta": "2026-99-99"},
+        )
+        self.assertEqual(response.status_code, 200)
+
+    def test_pedido_cancelado_no_suma_en_ventas(self):
+        Pedido.objects.create(total=Decimal("999000"), estado=Pedido.Estado.CANCELADO)
+        response = self.client.get(reverse("admin:pedidos_pedido_changelist"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "$254.000")
+        self.assertNotContains(response, "$1.253.000")
+
+    def test_excel_sanitiza_formulas_y_caracteres_de_control(self):
+        pedido = Pedido.objects.create(total=Decimal("10000"), estado=Pedido.Estado.CONFIRMADO)
+        PedidoItem.objects.create(
+            pedido=pedido,
+            producto_nombre="=CMD('calc')\x07regalo",
+            cantidad=1,
+            precio=Decimal("10000"),
+        )
+        response = self.client.get(reverse("admin:pedidos_pedido_export_excel"))
+        self.assertEqual(response.status_code, 200)
+        archive = ZipFile(BytesIO(response.content))
+        productos_sheet = archive.read("xl/worksheets/sheet3.xml").decode("utf-8")
+        self.assertIn("'=CMD(", productos_sheet)
+        self.assertNotIn("\x07", productos_sheet)
+
+    def test_format_fecha_usa_zona_horaria_local(self):
+        from datetime import datetime, timezone as dt_timezone
+        from pedidos.reporting import format_fecha
+
+        # 2026-12-24 02:30 UTC == 2026-12-23 21:30 America/Bogota (UTC-5)
+        utc_dt = datetime(2026, 12, 24, 2, 30, tzinfo=dt_timezone.utc)
+        self.assertEqual(format_fecha(utc_dt), "2026-12-23 21:30")

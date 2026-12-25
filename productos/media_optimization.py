@@ -4,6 +4,15 @@ from urllib.parse import quote, unquote, urlsplit
 from django.conf import settings
 
 
+def stored_file_exists(field_file):
+    if not field_file or not getattr(field_file, "name", ""):
+        return False
+    try:
+        return field_file.storage.exists(field_file.name)
+    except (OSError, ValueError):
+        return False
+
+
 def webp_url(url):
     if not url:
         return ""

@@ -29,6 +29,8 @@ def robots_txt(request):
             'Allow: /',
             'Disallow: /admin/',
             'Disallow: /carrito/',
+            'Disallow: /cuenta/',
+            'Disallow: /eventos/',
             '',
             f'Sitemap: {sitemap_url}',
             '',
@@ -50,7 +52,7 @@ def sitemap_xml(request):
             }
         )
 
-    productos = Producto.objects.filter(stock__gt=0).order_by('id').only('id', 'fecha_creacion')
+    productos = Producto.objects.filter(activo=True, stock__gt=0).order_by('id').only('id', 'fecha_creacion')
     for producto in productos:
         url_items.append(
             {

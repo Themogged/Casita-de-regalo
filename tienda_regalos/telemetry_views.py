@@ -1,14 +1,13 @@
-import hashlib
 import json
 import logging
 from urllib.parse import urlsplit
 
 from django.conf import settings
-from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
 from .middleware import client_ip
+from .security import atomic_rate_hit, hash_visitor_key, parse_content_length
 
 
 logger = logging.getLogger("storefront.events")
@@ -39,23 +38,25 @@ def _safe_path(value):
 
 @require_POST
 def collect_event(request):
-    if int(request.META.get("CONTENT_LENGTH") or 0) > 4096:
+    content_length = parse_content_length(request)
+    if content_length is None:
+        return JsonResponse({"ok": False}, status=400)
+    if content_length > 4096:
         return JsonResponse({"ok": False}, status=413)
     try:
         payload = json.loads(request.body or b"{}")
     except (json.JSONDecodeError, UnicodeDecodeError):
+        return JsonResponse({"ok": False}, status=400)
+    if not isinstance(payload, dict):
         return JsonResponse({"ok": False}, status=400)
 
     event_name = str(payload.get("event", "")).strip()
     if event_name not in ALLOWED_EVENTS:
         return JsonResponse({"ok": False}, status=400)
 
-    ip_hash = hashlib.sha256(
-        f"{settings.SECRET_KEY}:{client_ip(request)}".encode("utf-8")
-    ).hexdigest()[:16]
+    ip_hash = hash_visitor_key(client_ip(request))
     rate_key = f"telemetry:{ip_hash}"
-    count = cache.get(rate_key, 0) + 1
-    cache.set(rate_key, count, timeout=60)
+    count = atomic_rate_hit(rate_key, 60)
     if count > settings.TELEMETRY_EVENTS_PER_MINUTE:
         return JsonResponse({"ok": False}, status=429)
 

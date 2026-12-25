@@ -237,3 +237,95 @@ class TelemetryTests(TestCase):
 
         self.assertEqual(first.status_code, 202)
         self.assertEqual(second.status_code, 429)
+
+    def test_rechaza_content_length_no_numerico(self):
+        response = self.client.post(
+            reverse("collect_event"),
+            data=json.dumps({"event": "page_view"}),
+            content_type="application/json",
+            CONTENT_LENGTH="abc",
+        )
+        self.assertEqual(response.status_code, 400)
+
+
+class SecurityRegressionTests(TestCase):
+    def test_robots_bloquea_rutas_privadas(self):
+        response = self.client.get(reverse("robots_txt"))
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "Disallow: /cuenta/")
+        self.assertContains(response, "Disallow: /eventos/")
+
+    def test_safe_spreadsheet_text_neutraliza_formulas_y_control_chars(self):
+        from tienda_regalos.security import safe_spreadsheet_text
+
+        self.assertEqual(safe_spreadsheet_text("=CMD('calc')"), "'=CMD('calc')")
+        self.assertEqual(safe_spreadsheet_text("+1+1"), "'+1+1")
+        self.assertEqual(safe_spreadsheet_text("hola\x07mundo"), "holamundo")
+
+    def test_assistant_rate_limit_sin_cookies_usa_ip(self):
+        from django.core.cache import cache
+
+        cache.clear()
+        with override_settings(CACHES=settings.CACHES):
+            for _ in range(40):
+                self.client.cookies.clear()
+                resp = self.client.post(
+                    reverse("assistant_chat"),
+                    data=json.dumps({"message": "hola"}),
+                    content_type="application/json",
+                    REMOTE_ADDR="198.51.100.7",
+                )
+                self.assertEqual(resp.status_code, 200)
+            self.client.cookies.clear()
+            blocked = self.client.post(
+                reverse("assistant_chat"),
+                data=json.dumps({"message": "hola"}),
+                content_type="application/json",
+                REMOTE_ADDR="198.51.100.7",
+            )
+            self.assertEqual(blocked.status_code, 429)
+
+    def test_assistant_no_confunde_edad_con_presupuesto(self):
+        from productos.assistant_service import _detect_price_range
+
+        result = _detect_price_range("cumple 15 anos, tengo 50 mil")
+        self.assertIsNotNone(result)
+        self.assertEqual(result[1], 50000)
+        self.assertGreaterEqual(result[0], 20000)
+
+    def test_assistant_no_guarda_dato_pendiente_en_turno_no_relacionado(self):
+        from django.contrib.auth import get_user_model
+        from asistente.memory import get_memory_profile
+        from asistente.models import AssistantMemory
+
+        user = get_user_model().objects.create_user("cliente-consent", password="ClaveSegura2026!")
+        profile = get_memory_profile(user)
+        profile.memory_enabled = True
+        profile.save(update_fields=["memory_enabled"])
+        self.client.force_login(user)
+
+        first = self.client.post(
+            reverse("assistant_chat"),
+            data=json.dumps({"message": "mi talla es M"}),
+            content_type="application/json",
+            secure=True,
+        )
+        self.assertEqual(first.json()["memory_event"], "consent_required")
+
+        second = self.client.post(
+            reverse("assistant_chat"),
+            data=json.dumps({"message": "busco un estilo actualizado"}),
+            content_type="application/json",
+            secure=True,
+        )
+        self.assertNotEqual(second.json()["memory_event"], "saved")
+        self.assertFalse(AssistantMemory.objects.filter(user=user, key="usual_size").exists())
+
+    def test_format_cop_y_whatsapp_normalizan_valores(self):
+        from tienda_regalos.formatting import format_cop, format_phone_display
+        from productos.whatsapp import build_whatsapp_url
+
+        self.assertEqual(format_cop("81000.60"), "$81.001")
+        self.assertEqual(format_cop("81000", with_suffix=True), "$81.000 COP")
+        self.assertEqual(format_phone_display("+57 311-626-2155"), "+57 311 626 2155")
+        self.assertTrue(build_whatsapp_url("hola", number="+57 311-626-2155").startswith("https://wa.me/573116262155?"))

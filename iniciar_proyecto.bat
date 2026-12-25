@@ -11,4 +11,5 @@ if not exist ".venv\Scripts\python.exe" (
 )
 
 call ".venv\Scripts\activate.bat"
+if not defined DJANGO_DEBUG set DJANGO_DEBUG=True
 python manage.py runserver

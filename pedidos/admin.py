@@ -1,6 +1,9 @@
+from datetime import date
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib import admin, messages
+from django.core.exceptions import ValidationError
 from django.db.models import Count, DecimalField, ExpressionWrapper, F, Q, Sum
 from django.http import Http404, HttpResponse
 from django.template.response import TemplateResponse
@@ -10,6 +13,7 @@ from django.utils.html import format_html
 from django.utils.http import urlencode
 
 from .models import Pedido, PedidoItem
+from .services import transition_order_status
 from .reporting import (
     build_excel_bytes,
     build_filename,
@@ -29,7 +33,13 @@ class PedidoItemInline(admin.TabularInline):
     model = PedidoItem
     extra = 0
     can_delete = False
-    fields = ("producto_nombre", "cantidad", "precio_formateado", "subtotal_formateado")
+    fields = (
+        "producto_nombre",
+        "cantidad",
+        "precio_formateado",
+        "subtotal_formateado",
+        "personalizacion_resumen",
+    )
     readonly_fields = fields
 
     @admin.display(description="Precio")
@@ -39,6 +49,12 @@ class PedidoItemInline(admin.TabularInline):
     @admin.display(description="Subtotal")
     def subtotal_formateado(self, obj):
         return format_cop(obj.subtotal())
+
+    @admin.display(description="Personalización")
+    def personalizacion_resumen(self, obj):
+        data = obj.personalizacion or {}
+        parts = [f"{k}: {v}" for k, v in data.items() if v]
+        return " | ".join(parts) if parts else "-"
 
 
 @admin.register(Pedido)
@@ -58,8 +74,25 @@ class PedidoAdmin(admin.ModelAdmin):
     list_filter = ("estado", "fecha")
     list_editable = ("estado",)
     search_fields = ("id", "items__producto_nombre")
-    readonly_fields = ("fecha", "total", "resumen_items", "acciones_pedido")
-    fields = ("fecha", "estado", "total", "resumen_items", "acciones_pedido")
+    readonly_fields = (
+        "usuario",
+        "fecha",
+        "fecha_entrega",
+        "total",
+        "detalles_personalizacion_resumen",
+        "resumen_items",
+        "acciones_pedido",
+    )
+    fields = (
+        "usuario",
+        "fecha",
+        "fecha_entrega",
+        "estado",
+        "total",
+        "detalles_personalizacion_resumen",
+        "resumen_items",
+        "acciones_pedido",
+    )
     inlines = [PedidoItemInline]
     ordering = ("-fecha",)
     date_hierarchy = "fecha"
@@ -72,6 +105,7 @@ class PedidoAdmin(admin.ModelAdmin):
         "marcar_confirmado",
         "marcar_enviado",
         "marcar_entregado",
+        "marcar_cancelado",
     )
 
     def get_queryset(self, request):
@@ -85,7 +119,8 @@ class PedidoAdmin(admin.ModelAdmin):
             confirmed=Count("id", filter=Q(estado="confirmado")),
             sent=Count("id", filter=Q(estado="enviado")),
             delivered=Count("id", filter=Q(estado="entregado")),
-            sales=Sum("total"),
+            cancelled=Count("id", filter=Q(estado="cancelado")),
+            sales=Sum("total", filter=~Q(estado="cancelado")),
         )
         context = {
             "title": "Gestión de pedidos",
@@ -137,6 +172,7 @@ class PedidoAdmin(admin.ModelAdmin):
             "confirmado": ("#dff7e7", "#165a2d"),
             "enviado": ("#dceeff", "#164f86"),
             "entregado": ("#f3e4ff", "#6c2c8f"),
+            "cancelado": ("#fde8e8", "#9b1c1c"),
         }
         background, text = colors.get(obj.estado, ("#f3f4f6", "#374151"))
         return format_html(
@@ -162,6 +198,24 @@ class PedidoAdmin(admin.ModelAdmin):
     def descargar_pdf(self, obj):
         url = reverse("admin:pedidos_pedido_pdf", args=[obj.pk])
         return format_html('<a class="button" href="{}">Descargar</a>', url)
+
+    @admin.display(description="Detalles de entrega y tarjeta")
+    def detalles_personalizacion_resumen(self, obj):
+        if not obj or not obj.detalles_personalizacion:
+            return "-"
+        labels = {
+            "ocasion": "Ocasión",
+            "para_quien": "Para",
+            "fecha_entrega": "Fecha de entrega",
+            "mensaje_tarjeta": "Mensaje",
+            "detalle_extra": "Detalle adicional",
+        }
+        parts = [
+            f"{labels.get(key, key)}: {value}"
+            for key, value in obj.detalles_personalizacion.items()
+            if value
+        ]
+        return " | ".join(parts) if parts else "-"
 
     @admin.display(description="Resumen")
     def resumen_items(self, obj):
@@ -201,32 +255,44 @@ class PedidoAdmin(admin.ModelAdmin):
     def exportar_seleccion_pdf(self, request, queryset):
         return self._build_pdf_response(queryset.order_by("-fecha"), "pedidos-seleccion")
 
+    def _bulk_transition(self, request, queryset, new_status, label):
+        manage_stock = not getattr(settings, "RESERVE_STOCK_ON_QUOTE", True)
+        actualizados = 0
+        errores = 0
+        for pedido in queryset:
+            try:
+                transition_order_status(pedido, new_status, manage_stock=manage_stock)
+                actualizados += 1
+            except ValidationError as exc:
+                errores += 1
+                self.message_user(
+                    request,
+                    f"Pedido #{pedido.pk}: {exc.messages[0]}",
+                    level=messages.WARNING,
+                )
+        if actualizados:
+            level = messages.WARNING if new_status == "cancelado" else messages.SUCCESS
+            self.message_user(
+                request,
+                f"{actualizados} pedido(s) actualizados a {label}.",
+                level=level,
+            )
+
     @admin.action(description="Marcar seleccionados como confirmados")
     def marcar_confirmado(self, request, queryset):
-        actualizados = queryset.update(estado="confirmado")
-        self.message_user(
-            request,
-            f"{actualizados} pedido(s) actualizados a confirmado.",
-            level=messages.SUCCESS,
-        )
+        self._bulk_transition(request, queryset, "confirmado", "confirmado")
 
     @admin.action(description="Marcar seleccionados como enviados")
     def marcar_enviado(self, request, queryset):
-        actualizados = queryset.update(estado="enviado")
-        self.message_user(
-            request,
-            f"{actualizados} pedido(s) actualizados a enviado.",
-            level=messages.SUCCESS,
-        )
+        self._bulk_transition(request, queryset, "enviado", "enviado")
 
     @admin.action(description="Marcar seleccionados como entregados")
     def marcar_entregado(self, request, queryset):
-        actualizados = queryset.update(estado="entregado")
-        self.message_user(
-            request,
-            f"{actualizados} pedido(s) actualizados a entregado.",
-            level=messages.SUCCESS,
-        )
+        self._bulk_transition(request, queryset, "entregado", "entregado")
+
+    @admin.action(description="Marcar seleccionados como cancelados")
+    def marcar_cancelado(self, request, queryset):
+        self._bulk_transition(request, queryset, "cancelado", "cancelado")
 
     def reportes_view(self, request):
         filtros = {
@@ -395,12 +461,37 @@ class PedidoAdmin(admin.ModelAdmin):
     def _queryset_reportes(self, request, filtros):
         queryset = self.get_queryset(request)
 
-        if filtros["fecha_desde"]:
-            queryset = queryset.filter(fecha__date__gte=filtros["fecha_desde"])
-        if filtros["fecha_hasta"]:
-            queryset = queryset.filter(fecha__date__lte=filtros["fecha_hasta"])
-        if filtros["estado"]:
-            queryset = queryset.filter(estado=filtros["estado"])
+        fecha_desde = str(filtros.get("fecha_desde") or "").strip()
+        if fecha_desde:
+            try:
+                queryset = queryset.filter(fecha__date__gte=date.fromisoformat(fecha_desde))
+            except ValueError:
+                filtros["fecha_desde"] = ""
+                self.message_user(
+                    request,
+                    "La fecha inicial no tiene un formato válido (YYYY-MM-DD).",
+                    level=messages.WARNING,
+                )
+
+        fecha_hasta = str(filtros.get("fecha_hasta") or "").strip()
+        if fecha_hasta:
+            try:
+                queryset = queryset.filter(fecha__date__lte=date.fromisoformat(fecha_hasta))
+            except ValueError:
+                filtros["fecha_hasta"] = ""
+                self.message_user(
+                    request,
+                    "La fecha final no tiene un formato válido (YYYY-MM-DD).",
+                    level=messages.WARNING,
+                )
+
+        estado = str(filtros.get("estado") or "").strip()
+        valid_states = {key for key, _ in self.model.ESTADOS}
+        if estado:
+            if estado in valid_states:
+                queryset = queryset.filter(estado=estado)
+            else:
+                filtros["estado"] = ""
 
         query = filtros["q"]
         if query:
@@ -412,46 +503,60 @@ class PedidoAdmin(admin.ModelAdmin):
         return queryset
 
     def _build_resumen(self, queryset):
-        pedidos_total = queryset.count()
-        ventas_totales = queryset.aggregate(total=Sum("total"))["total"] or Decimal("0")
+        aggregate_kwargs = {
+            "pedidos_total": Count("id"),
+            "ventas_totales": Sum("total", filter=~Q(estado="cancelado")),
+        }
+        for estado, _ in self.model.ESTADOS:
+            aggregate_kwargs[f"estado_{estado}"] = Count("id", filter=Q(estado=estado))
+
+        stats = queryset.aggregate(**aggregate_kwargs)
+        active_orders = queryset.exclude(estado="cancelado")
         unidades_totales = (
-            PedidoItem.objects.filter(pedido__in=queryset).aggregate(total=Sum("cantidad"))[
+            PedidoItem.objects.filter(pedido__in=active_orders).aggregate(total=Sum("cantidad"))[
                 "total"
             ]
             or 0
         )
-        estado_totales = []
-        for estado, etiqueta in self.model.ESTADOS:
-            cantidad = queryset.filter(estado=estado).count()
-            estado_totales.append({"key": estado, "label": etiqueta, "count": cantidad})
+        estado_totales = [
+            {
+                "key": estado,
+                "label": etiqueta,
+                "count": stats[f"estado_{estado}"] or 0,
+            }
+            for estado, etiqueta in self.model.ESTADOS
+        ]
 
         return {
-            "pedidos_total": pedidos_total,
-            "ventas_totales": ventas_totales,
+            "pedidos_total": stats["pedidos_total"] or 0,
+            "ventas_totales": stats["ventas_totales"] or Decimal("0"),
             "unidades_totales": unidades_totales,
             "estado_totales": estado_totales,
         }
 
     def _top_productos(self, queryset):
+        active_orders = queryset.exclude(estado="cancelado")
         revenue_expression = ExpressionWrapper(
             F("cantidad") * F("precio"),
             output_field=DecimalField(max_digits=12, decimal_places=2),
         )
+        items_qs = PedidoItem.objects.filter(pedido__in=active_orders)
+        total_item_revenue = (
+            items_qs.aggregate(total=Sum(revenue_expression))["total"] or Decimal("0")
+        )
         top_productos = list(
-            PedidoItem.objects.filter(pedido__in=queryset)
-            .values("producto_nombre")
+            items_qs.values("producto_nombre")
             .annotate(unidades=Sum("cantidad"), ingresos=Sum(revenue_expression))
             .order_by("-unidades", "producto_nombre")[:8]
         )
 
         max_unidades = max((producto["unidades"] for producto in top_productos), default=1)
-        ingresos_totales = sum(
-            (producto["ingresos"] or Decimal("0")) for producto in top_productos
-        ) or Decimal("0")
         for producto in top_productos:
             producto["barra"] = max(12, round((producto["unidades"] / max_unidades) * 100))
             ingresos = producto["ingresos"] or Decimal("0")
-            producto["participacion"] = ingresos / ingresos_totales if ingresos_totales else Decimal("0")
+            producto["participacion"] = (
+                ingresos / total_item_revenue if total_item_revenue else Decimal("0")
+            )
         return top_productos
 
     def _build_export_url(self, name, query_string):

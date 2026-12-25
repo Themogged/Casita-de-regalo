@@ -1,8 +1,15 @@
+import logging
+
 from django.conf import settings
-from django.contrib.auth.signals import user_login_failed
+from django.contrib.auth.signals import user_logged_in, user_login_failed
 from django.core.cache import cache
 from django.dispatch import receiver
 from django.http import HttpResponse
+
+from .security import atomic_rate_hit
+
+
+security_logger = logging.getLogger("storefront.security")
 
 
 def client_ip(request):
@@ -20,58 +27,84 @@ def _customer_cache_key(ip_address):
     return f"customer-login-attempts:{ip_address}"
 
 
+def _signup_cache_key(ip_address):
+    return f"customer-signup-attempts:{ip_address}"
+
+
 def _is_customer_auth_path(path):
     return path.startswith(("/cuenta/ingresar/", "/cuenta/cambiar-clave/"))
+
+
+def _is_customer_signup_path(path):
+    return path.startswith("/cuenta/registro/")
 
 
 @receiver(user_login_failed, dispatch_uid="tienda_regalos_failed_login")
 def register_failed_login(sender, credentials, request, **kwargs):
     if request is None:
         return
+    ip = client_ip(request)
     if request.path.startswith("/admin/login/"):
-        cache_key = _admin_cache_key(client_ip(request))
+        cache_key = _admin_cache_key(ip)
         timeout = settings.ADMIN_LOGIN_BLOCK_MINUTES * 60
     elif _is_customer_auth_path(request.path):
-        cache_key = _customer_cache_key(client_ip(request))
+        cache_key = _customer_cache_key(ip)
         timeout = settings.CUSTOMER_LOGIN_BLOCK_MINUTES * 60
     else:
         return
-    cache.set(cache_key, cache.get(cache_key, 0) + 1, timeout=timeout)
+    attempts = atomic_rate_hit(cache_key, timeout)
+    security_logger.warning("Failed login attempt path=%s ip=%s count=%s", request.path, ip, attempts)
+
+
+@receiver(user_logged_in, dispatch_uid="tienda_regalos_reset_login_attempts")
+def reset_login_attempts(sender, request, user, **kwargs):
+    if request is None:
+        return
+    ip = client_ip(request)
+    if request.path.startswith("/admin/login/"):
+        cache.delete(_admin_cache_key(ip))
+    elif _is_customer_auth_path(request.path):
+        cache.delete(_customer_cache_key(ip))
 
 
 class AdminRateLimitMiddleware:
-    """Limits both staff and customer login attempts without storing credentials."""
+    """Limits staff/customer login attempts and customer signups without storing credentials."""
 
     def __init__(self, get_response):
         self.get_response = get_response
 
     def __call__(self, request):
-        is_admin_login = request.path.startswith("/admin/login/")
-        is_customer_login = _is_customer_auth_path(request.path)
-        if is_admin_login:
-            cache_key = _admin_cache_key(client_ip(request))
-            limit = settings.ADMIN_LOGIN_MAX_ATTEMPTS
-            retry_after = settings.ADMIN_LOGIN_BLOCK_MINUTES * 60
-        elif is_customer_login:
-            cache_key = _customer_cache_key(client_ip(request))
-            limit = settings.CUSTOMER_LOGIN_MAX_ATTEMPTS
-            retry_after = settings.CUSTOMER_LOGIN_BLOCK_MINUTES * 60
-        else:
-            cache_key = None
-            limit = 0
-            retry_after = 0
+        if request.method == "POST":
+            ip = client_ip(request)
+            if request.path.startswith("/admin/login/"):
+                cache_key = _admin_cache_key(ip)
+                limit = settings.ADMIN_LOGIN_MAX_ATTEMPTS
+                retry_after = settings.ADMIN_LOGIN_BLOCK_MINUTES * 60
+                if cache.get(cache_key, 0) >= limit:
+                    return self._too_many_requests(retry_after)
+            elif _is_customer_auth_path(request.path):
+                cache_key = _customer_cache_key(ip)
+                limit = settings.CUSTOMER_LOGIN_MAX_ATTEMPTS
+                retry_after = settings.CUSTOMER_LOGIN_BLOCK_MINUTES * 60
+                if cache.get(cache_key, 0) >= limit:
+                    return self._too_many_requests(retry_after)
+            elif _is_customer_signup_path(request.path):
+                cache_key = _signup_cache_key(ip)
+                limit = getattr(settings, "CUSTOMER_SIGNUP_MAX_ATTEMPTS", 5)
+                retry_after = getattr(settings, "CUSTOMER_SIGNUP_BLOCK_MINUTES", 60) * 60
+                if atomic_rate_hit(cache_key, retry_after) > limit:
+                    security_logger.warning("Signup rate limit reached ip=%s", ip)
+                    return self._too_many_requests(retry_after)
 
-        if cache_key and request.method == "POST" and cache.get(cache_key, 0) >= limit:
-            response = HttpResponse(
-                "Demasiados intentos de acceso. Espera unos minutos e intenta de nuevo.",
-                status=429,
-            )
-            response["Retry-After"] = str(retry_after)
-            return response
+        return self.get_response(request)
 
-        response = self.get_response(request)
-        if cache_key and request.method == "POST" and response.status_code in {301, 302}:
-            cache.delete(cache_key)
+    @staticmethod
+    def _too_many_requests(retry_after):
+        response = HttpResponse(
+            "Demasiados intentos de acceso. Espera unos minutos e intenta de nuevo.",
+            status=429,
+        )
+        response["Retry-After"] = str(retry_after)
         return response
 
 

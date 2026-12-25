@@ -1,5 +1,6 @@
 from django import forms
 
+from .memory import memory_is_safe
 from .models import AssistantMemory, AssistantProfile
 
 
@@ -23,3 +24,11 @@ class MemoryEditForm(forms.ModelForm):
             "expires_at": forms.DateTimeInput(attrs={"type": "datetime-local"}),
             "content": forms.Textarea(attrs={"rows": 3, "maxlength": 600}),
         }
+
+    def clean_content(self):
+        content = self.cleaned_data["content"].strip()
+        if not memory_is_safe(content):
+            raise forms.ValidationError(
+                "Por seguridad, no guardes contraseñas, códigos ni números completos de tarjetas."
+            )
+        return content

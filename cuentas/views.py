@@ -1,3 +1,5 @@
+import logging
+
 from django.contrib import messages
 from django.conf import settings
 from django.contrib.auth import login, update_session_auth_hash
@@ -5,10 +7,12 @@ from django.contrib.auth.views import LoginView
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import redirect, render
 from django.urls import reverse
+from django.views.decorators.cache import never_cache
 
 from asistente.memory import get_memory_profile
 from carrito.services import cart_snapshot, get_cart_for_request
 from pedidos.models import Pedido
+from tienda_regalos.middleware import client_ip
 
 from .forms import (
     AccountAuthenticationForm,
@@ -16,6 +20,8 @@ from .forms import (
     ProfileForm,
     SignUpForm,
 )
+
+security_logger = logging.getLogger("storefront.security")
 
 
 class AccountLoginView(LoginView):
@@ -32,6 +38,7 @@ class AccountLoginView(LoginView):
         return response
 
 
+@never_cache
 def change_password(request):
     current_user = request.user if request.user.is_authenticated else None
     form = DirectPasswordChangeForm(
@@ -44,7 +51,14 @@ def change_password(request):
         if current_user is not None:
             update_session_auth_hash(request, user)
         else:
+            request.session.cycle_key()
             login(request, user)
+        security_logger.info(
+            "Password updated user_id=%s ip=%s authenticated=%s",
+            user.pk,
+            client_ip(request),
+            current_user is not None,
+        )
         messages.success(request, "Tu contraseña se actualizó correctamente.")
         return redirect("account_profile")
     return render(request, "cuentas/cambiar_clave.html", {"form": form})

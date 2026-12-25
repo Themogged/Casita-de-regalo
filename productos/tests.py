@@ -1101,3 +1101,37 @@ class CatalogManagementCommandTests(TestCase):
             self.assertFalse(Producto.objects.filter(nombre='Detalle temporal').exists())
         finally:
             shutil.rmtree(temp_path.parent.parent, ignore_errors=True)
+
+class UltraCorreccionRegressionTests(TestCase):
+    def test_orden_cumpleanos_no_filtra_productos_fuera(self):
+        from .selectors import get_catalog_queryset
+
+        p1 = Producto.objects.create(nombre="Caja cumple", precio=50000, stock=5)
+        p2 = Producto.objects.create(nombre="Detalle neutro", precio=45000, stock=5)
+        qs, _, _ = get_catalog_queryset(order="cumpleanos")
+        ids = set(qs.values_list("id", flat=True))
+        self.assertIn(p1.id, ids)
+        self.assertIn(p2.id, ids)
+
+    def test_accion_masiva_admin_invalida_caches_catalogo_y_asistente(self):
+        from django.contrib.admin.sites import AdminSite
+        from django.contrib.messages.storage.fallback import FallbackStorage
+        from django.core.cache import cache
+        from django.test import RequestFactory
+        from .context_processors import ASSISTANT_CATALOG_CACHE_KEY, CATEGORIES_MENU_CACHE_KEY
+
+        product = Producto.objects.create(nombre="Caja cache", precio=60000, stock=5)
+        cache.set(CATEGORIES_MENU_CACHE_KEY, ["stale"], 300)
+        cache.set(ASSISTANT_CATALOG_CACHE_KEY, "stale", 300)
+
+        admin_instance = ProductoAdmin(Producto, AdminSite())
+        request = RequestFactory().post("/admin/productos/producto/")
+        request.user = get_user_model().objects.create_superuser("admincache", "a@b.com", "Pass123456!")
+        setattr(request, "session", "session")
+        setattr(request, "_messages", FallbackStorage(request))
+
+        admin_instance.marcar_agotado(request, Producto.objects.filter(pk=product.pk))
+
+        self.assertIsNone(cache.get(CATEGORIES_MENU_CACHE_KEY))
+        self.assertIsNone(cache.get(ASSISTANT_CATALOG_CACHE_KEY))
+

@@ -138,7 +138,13 @@ class DirectPasswordChangeForm(forms.Form):
 class SignUpForm(UserCreationForm):
     first_name = forms.CharField(label="Nombre", max_length=150)
     email = forms.EmailField(label="Correo electrónico")
-    company = forms.CharField(required=False, widget=forms.HiddenInput, label="Empresa")
+    company = forms.CharField(
+        required=False,
+        widget=forms.HiddenInput(
+            attrs={"autocomplete": "off", "tabindex": "-1", "aria-hidden": "true"}
+        ),
+        label="",
+    )
 
     class Meta(UserCreationForm.Meta):
         model = User

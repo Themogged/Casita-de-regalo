@@ -1,18 +1,54 @@
 import hashlib
 import json
+from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.files.base import ContentFile
 from django.core.validators import FileExtensionValidator
 from django.db import models
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from productos.models import Producto
 
 
 ALLOWED_CUSTOMER_IMAGE_FORMATS = {"JPEG", "PNG", "WEBP"}
+_FORMAT_TO_EXTENSION = {"JPEG": ".jpg", "PNG": ".png", "WEBP": ".webp"}
+
+
+def strip_image_exif(image):
+    """Re-encode customer uploads without EXIF/GPS metadata while preserving orientation."""
+    position = image.tell() if hasattr(image, "tell") else 0
+    try:
+        image.seek(0)
+        with Image.open(image) as opened:
+            img_format = opened.format
+            if img_format not in ALLOWED_CUSTOMER_IMAGE_FORMATS:
+                return image
+            transposed = ImageOps.exif_transpose(opened)
+            if img_format == "JPEG" and transposed.mode not in ("RGB", "L"):
+                transposed = transposed.convert("RGB")
+            buffer = BytesIO()
+            save_kwargs = {"format": img_format}
+            if img_format == "JPEG":
+                save_kwargs["quality"] = 88
+                save_kwargs["optimize"] = True
+            elif img_format == "WEBP":
+                save_kwargs["quality"] = 86
+            transposed.save(buffer, **save_kwargs)
+            ext = _FORMAT_TO_EXTENSION.get(img_format, ".jpg")
+            stem = Path(getattr(image, "name", "imagen") or "imagen").stem
+            return ContentFile(buffer.getvalue(), name=f"{stem}{ext}")
+    except (UnidentifiedImageError, OSError, ValueError):
+        return image
+    finally:
+        if hasattr(image, "seek"):
+            try:
+                image.seek(position)
+            except (OSError, ValueError):
+                pass
 
 
 def customer_image_upload_to(instance, filename):
@@ -117,13 +153,19 @@ class CarritoItem(models.Model):
         return [value for value in values if value]
 
     def configuration_payload(self):
+        normalized_options = {}
+        for key, value in (self.opciones or {}).items():
+            if isinstance(value, list):
+                normalized_options[key] = sorted(str(item) for item in value)
+            else:
+                normalized_options[key] = value
         return {
             "texto_personalizado": self.texto_personalizado.strip(),
             "color": self.color.strip(),
             "variante": self.variante.strip(),
             "fecha_entrega": self.fecha_entrega.isoformat() if self.fecha_entrega else "",
             "mensaje_regalo": self.mensaje_regalo.strip(),
-            "opciones": self.opciones or {},
+            "opciones": normalized_options,
             "imagen_hash": self.imagen_hash,
         }
 

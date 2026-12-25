@@ -8,17 +8,18 @@ from unicodedata import normalize
 from xml.sax.saxutils import escape
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from django.utils import timezone
 
-def format_cop(value) -> str:
-    amount = Decimal(value or 0).quantize(Decimal("1"))
-    entero = int(amount)
-    return f"${entero:,}".replace(",", ".")
+from tienda_regalos.formatting import format_cop
+from tienda_regalos.security import safe_spreadsheet_text
 
 
 def format_fecha(value) -> str:
     if not value:
         return ""
     if isinstance(value, datetime):
+        if timezone.is_aware(value):
+            value = timezone.localtime(value)
         return value.strftime("%Y-%m-%d %H:%M")
     if isinstance(value, date):
         return value.strftime("%Y-%m-%d")
@@ -166,8 +167,8 @@ def _xlsx_cell(ref: str, value, style_id: int = 0) -> str:
         numeric = format(Decimal(str(value)), "f")
         return f'<c r="{ref}"{style_attr}><v>{numeric}</v></c>'
 
-    text = "" if value is None else str(value)
-    safe = escape(text).replace("\r\n", "\n").replace("\r", "\n")
+    sanitized = safe_spreadsheet_text(value).replace("\r\n", "\n").replace("\r", "\n")
+    safe = escape(sanitized)
     return (
         f'<c r="{ref}"{style_attr} t="inlineStr"><is><t xml:space="preserve">{safe}</t></is></c>'
     )
@@ -412,6 +413,7 @@ def _build_detail_sheet_xml(
     subtitle,
     summary,
     include_table=False,
+    empty_message="Sin pedidos para exportar.",
 ) -> str:
     sheet_rows = []
     headers = list(headers)
@@ -445,7 +447,7 @@ def _build_detail_sheet_xml(
             sheet_rows.append(_xlsx_row(row_index, row, style_ids, height=18))
         last_data_row = data_start_row + len(rows) - 1
     else:
-        sheet_rows.append(_xlsx_row(data_start_row, ["Sin pedidos para exportar."] + [""] * (col_count - 1), [5] * col_count, height=18))
+        sheet_rows.append(_xlsx_row(data_start_row, [empty_message] + [""] * (col_count - 1), [5] * col_count, height=18))
         last_data_row = data_start_row
 
     total_row = last_data_row + 1
@@ -553,6 +555,7 @@ def build_excel_bytes(
             report_subtitle,
             summary,
             include_table=True,
+            empty_message="Sin productos para exportar.",
         )
 
     item_sheet_entry = '<sheet name="Productos" sheetId="3" r:id="rId3"/>' if include_item_sheet else ""

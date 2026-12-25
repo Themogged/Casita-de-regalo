@@ -2,14 +2,9 @@ import os
 
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
-from django.db import OperationalError, ProgrammingError
+from django.db import OperationalError, ProgrammingError, transaction
 
-
-def env_bool(name, default=False):
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
+from tienda_regalos.env import env_bool
 
 
 class Command(BaseCommand):
@@ -33,60 +28,53 @@ class Command(BaseCommand):
         username_field = user_model.USERNAME_FIELD
         email_field = getattr(user_model, "EMAIL_FIELD", "email")
         lookup = {username_field: username}
-        defaults = {
-            "is_staff": True,
-            "is_superuser": True,
-        }
-
-        if email_field:
-            defaults[email_field] = email
 
         try:
-            user, created = user_model._default_manager.get_or_create(
-                **lookup,
-                defaults=defaults,
-            )
+            with transaction.atomic():
+                user = user_model._default_manager.filter(**lookup).first()
+                if user is None:
+                    create_kwargs = {
+                        username_field: username,
+                        "password": password,
+                        "is_staff": True,
+                        "is_superuser": True,
+                    }
+                    if email_field:
+                        create_kwargs[email_field] = email
+                    user_model._default_manager.create_user(**create_kwargs)
+                    self.stdout.write(
+                        self.style.SUCCESS(
+                            f"Superusuario '{username}' creado automaticamente."
+                        )
+                    )
+                    return
+
+                changed = False
+                if email_field and getattr(user, email_field, None) != email:
+                    setattr(user, email_field, email)
+                    changed = True
+                if not user.is_staff:
+                    user.is_staff = True
+                    changed = True
+                if not user.is_superuser:
+                    user.is_superuser = True
+                    changed = True
+                if env_bool("DJANGO_SUPERUSER_RESET_PASSWORD", False):
+                    user.set_password(password)
+                    changed = True
+
+                if changed:
+                    user.save()
+                    self.stdout.write(
+                        self.style.SUCCESS(
+                            f"Superusuario '{username}' actualizado automaticamente."
+                        )
+                    )
+                    return
         except (OperationalError, ProgrammingError) as exc:
             raise CommandError(
                 "No se pudo asegurar el superusuario. Ejecuta migrate antes."
             ) from exc
-
-        if created:
-            user.set_password(password)
-            user.save()
-            self.stdout.write(
-                self.style.SUCCESS(
-                    f"Superusuario '{username}' creado automaticamente."
-                )
-            )
-            return
-
-        changed = False
-
-        if email_field and getattr(user, email_field, None) != email:
-            setattr(user, email_field, email)
-            changed = True
-
-        if not user.is_staff:
-            user.is_staff = True
-            changed = True
-
-        if not user.is_superuser:
-            user.is_superuser = True
-            changed = True
-
-        if env_bool("DJANGO_SUPERUSER_RESET_PASSWORD", False):
-            user.set_password(password)
-            changed = True
-
-        if changed:
-            user.save()
-            self.stdout.write(
-                self.style.SUCCESS(
-                    f"Superusuario '{username}' actualizado automaticamente."
-                )
-            )
-            return
 
         self.stdout.write(
             self.style.SUCCESS(

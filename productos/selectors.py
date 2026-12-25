@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 
 from django.core.paginator import Paginator
@@ -7,6 +8,9 @@ from .models import Categoria, Producto, VideoElaboracion
 
 
 INFANTIL_CATEGORY_ALIASES = ("Temáticos e infantiles", "Tematicos e infantiles", "Niños")
+
+_MONEY_UNIT_RE = re.compile(r"(\d[\d.,]*)\s*(mil|k)\b")
+_RAW_NUMBER_RE = re.compile(r"\d[\d.,]*")
 
 
 CATALOG_ORDERINGS = {
@@ -148,20 +152,37 @@ def _expanded_search_terms(search):
 
 
 def _price_from_search(search):
-    normalized = search.lower().replace(".", "").replace(",", "")
-    digits = "".join(character if character.isdecimal() else " " for character in normalized).split()
-    if not digits or len(digits[0]) > 12:
+    normalized = search.lower()
+    operator = None
+    if "menos" in normalized or "hasta" in normalized:
+        operator = "lte"
+    elif "mas de" in normalized or "más de" in normalized or "mayor" in normalized:
+        operator = "gte"
+    if not operator:
         return None
 
-    amount = Decimal(digits[0])
+    # Prefer explicit currency suffix ("80 mil", "80k") so numbers like "12 meses" are ignored.
+    unit_match = _MONEY_UNIT_RE.search(normalized)
+    if unit_match:
+        digits = unit_match.group(1).replace(".", "").replace(",", "")
+        if not digits.isdecimal() or len(digits) > 12:
+            return None
+        amount = Decimal(digits)
+        if amount < 1000:
+            amount *= 1000
+        return operator, amount
+
+    has_currency_marker = any(marker in normalized for marker in ("$", "cop", "pesos"))
+    cleaned = normalized.replace(".", "").replace(",", "")
+    raw_matches = _RAW_NUMBER_RE.findall(cleaned)
+    if not raw_matches or len(raw_matches[0]) > 12 or not raw_matches[0].isdecimal():
+        return None
+    amount = Decimal(raw_matches[0])
+    if amount < 10000 and not has_currency_marker:
+        return None
     if amount < 1000:
         amount *= 1000
-
-    if "menos" in normalized or "hasta" in normalized:
-        return "lte", amount
-    if "mas de" in normalized or "más de" in normalized or "mayor" in normalized:
-        return "gte", amount
-    return None
+    return operator, amount
 
 
 def _is_price_only_search(search):
@@ -186,7 +207,9 @@ def _apply_price_filter(products, price_range):
 
 def get_categories_with_products():
     return (
-        Categoria.objects.annotate(total_productos=Count("producto"))
+        Categoria.objects.annotate(
+            total_productos=Count("producto", filter=Q(producto__activo=True))
+        )
         .filter(total_productos__gt=0)
         .order_by("nombre")
     )
@@ -203,7 +226,7 @@ def get_catalog_queryset(
     time_filter="",
     attributes=None,
 ):
-    products = Producto.objects.select_related("categoria").all()
+    products = Producto.objects.select_related("categoria").filter(activo=True)
     categories = get_categories_with_products()
     current_category = None
     attributes = attributes or []
@@ -244,17 +267,12 @@ def get_catalog_queryset(
         if tokens:
             products = products.filter(_text_q(tokens))
 
-    if order in {"cumpleanos", "aniversario"}:
-        tokens = CATALOG_TOKEN_FILTERS[order]
-        products = products.filter(_text_q(tokens))
-
     ordering = CATALOG_ORDERINGS.get(order, CATALOG_ORDERINGS["destacados"])
     return products.order_by(*ordering), categories, current_category
 
 
 def get_featured_products(base_queryset, search="", current_category=None, limit=6):
-    # The caller owns availability and category constraints. Rebuilding the
-    # queryset here used to reintroduce out-of-stock products on the homepage.
+    # The caller owns availability and category constraints.
     featured = list(base_queryset.filter(destacado=True)[:limit])
     return featured or list(base_queryset[:limit])
 

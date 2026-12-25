@@ -583,3 +583,75 @@ class CarritoViewsTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()['ok'], False)
         self.assertEqual(Pedido.objects.count(), 0)
+
+    def test_checkout_rechaza_campos_sobredimensionados(self):
+        self.client.post(reverse("agregar_carrito", args=[self.producto.id]), secure=True)
+        oversized = dict(self.checkout_data, mensaje_tarjeta="x" * 501)
+
+        response = self.client.post(
+            reverse("comprar_whatsapp"),
+            oversized,
+            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+            secure=True,
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(Pedido.objects.count(), 0)
+
+    def test_checkout_usa_fecha_local_bogota(self):
+        from datetime import datetime, timezone as dt_timezone
+        from unittest import mock
+
+        self.client.post(reverse("agregar_carrito", args=[self.producto.id]), secure=True)
+        bogota_night_in_utc = datetime(2026, 12, 24, 4, 0, tzinfo=dt_timezone.utc)
+        payload = dict(self.checkout_data, fecha_entrega="2026-12-23")
+
+        with mock.patch("django.utils.timezone.now", return_value=bogota_night_in_utc):
+            response = self.client.post(
+                reverse("comprar_whatsapp"),
+                payload,
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                secure=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()["ok"])
+
+    def test_merge_carts_respeta_stock_entre_configuraciones_distintas(self):
+        from carrito.models import Carrito, CarritoItem
+        from carrito.services import merge_carts
+        from django.contrib.auth import get_user_model
+
+        user = get_user_model().objects.create_user("cliente-merge", password="ClaveSegura2026!")
+        anon = Carrito.objects.create(session_key="anon-merge-key")
+        target = Carrito.objects.create(usuario=user)
+        CarritoItem.objects.create(carrito=target, producto=self.producto, cantidad=2, color="Rosa")
+        CarritoItem.objects.create(carrito=anon, producto=self.producto, cantidad=2, color="Azul")
+
+        merge_carts(anon, target)
+
+        total_units = sum(item.cantidad for item in target.items.filter(producto=self.producto))
+        self.assertEqual(total_units, self.producto.stock)
+
+    def test_checkout_modo_diferido_no_descuenta_hasta_confirmar(self):
+        from django.test import override_settings
+        from pedidos.services import transition_order_status
+
+        self.client.post(reverse("agregar_carrito", args=[self.producto.id]), secure=True)
+        with override_settings(RESERVE_STOCK_ON_QUOTE=False):
+            response = self.client.post(
+                reverse("comprar_whatsapp"),
+                self.checkout_data,
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                secure=True,
+            )
+        self.assertEqual(response.status_code, 200)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 3)
+
+        order = Pedido.objects.get()
+        transition_order_status(order, Pedido.Estado.CONFIRMADO, manage_stock=True)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 2)
+
+        transition_order_status(order, Pedido.Estado.CANCELADO, manage_stock=True)
+        self.producto.refresh_from_db()
+        self.assertEqual(self.producto.stock, 3)

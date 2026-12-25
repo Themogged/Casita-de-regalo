@@ -1,51 +1,76 @@
 import os
+import sys
 from pathlib import Path
 
+from django.core.exceptions import ImproperlyConfigured
+
+from .env import env_bool, env_int, env_list, load_dotenv
+
 BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BASE_DIR / ".env")
 
-
-def env_bool(name, default=False):
-    value = os.getenv(name)
-    if value is None:
-        return default
-    return value.strip().lower() in {"1", "true", "yes", "on"}
-
-
-SECRET_KEY = os.getenv(
-    "DJANGO_SECRET_KEY",
-    "dev-only-change-this-before-production-2026",
+_HOSTING_ENV_VARS = (
+    "RENDER",
+    "RENDER_EXTERNAL_HOSTNAME",
+    "PYTHONANYWHERE_DOMAIN",
+    "PYTHONANYWHERE_SITE",
+)
+_IS_HOSTED = any(os.getenv(name) for name in _HOSTING_ENV_VARS)
+_IS_DEPLOY_CHECK = "--deploy" in sys.argv
+_DEV_COMMANDS = {
+    "runserver",
+    "test",
+    "makemigrations",
+    "migrate",
+    "shell",
+    "check",
+    "createsuperuser",
+    "collectstatic",
+}
+_CLI_SCRIPT = Path(sys.argv[0]).name.lower() if sys.argv else ""
+_CLI_SUBCMD = sys.argv[1].lower() if len(sys.argv) > 1 else ""
+_IS_LOCAL_CLI = (
+    not _IS_HOSTED
+    and not _IS_DEPLOY_CHECK
+    and "manage.py" in _CLI_SCRIPT
+    and _CLI_SUBCMD in _DEV_COMMANDS
 )
 
-DEBUG = env_bool("DJANGO_DEBUG", True)
+TESTING = _CLI_SUBCMD == "test"
+_DEBUG_ENV = os.getenv("DJANGO_DEBUG")
+if _DEBUG_ENV is not None:
+    DEBUG = env_bool("DJANGO_DEBUG", False)
+else:
+    DEBUG = _IS_LOCAL_CLI
 
+SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "").strip()
+if not SECRET_KEY:
+    if DEBUG or TESTING:
+        SECRET_KEY = "dev-only-local-secret-change-in-production-0123456789abcdef"
+    else:
+        raise ImproperlyConfigured(
+            "DJANGO_SECRET_KEY debe configurarse con una clave segura cuando DJANGO_DEBUG=False."
+        )
 
-def env_list(name, default=""):
-    value = os.getenv(name)
-    raw = value if value is not None else default
-    return [item.strip() for item in raw.split(",") if item.strip()]
-
-
+_DEV_HOSTS = ["127.0.0.1", "localhost", "[::1]", "testserver"] if (DEBUG or TESTING) else []
 ALLOWED_HOSTS = list(
     dict.fromkeys(
         env_list(
             "DJANGO_ALLOWED_HOSTS",
             "casita-de-regalos.onrender.com",
         )
-        + ["127.0.0.1", "localhost", "0.0.0.0", "[::1]", "testserver"]
+        + _DEV_HOSTS
     )
 )
 
+_DEV_ORIGINS = ["http://127.0.0.1:8000", "http://localhost:8000"] if DEBUG else []
 CSRF_TRUSTED_ORIGINS = list(
     dict.fromkeys(
         env_list(
             "DJANGO_CSRF_TRUSTED_ORIGINS",
             "https://casita-de-regalos.onrender.com",
         )
-        + [
-            "http://127.0.0.1:8000",
-            "http://localhost:8000",
-            "http://0.0.0.0:8000",
-        ]
+        + _DEV_ORIGINS
     )
 )
 
@@ -132,7 +157,7 @@ USE_I18N = True
 USE_TZ = True
 
 
-# 🔥 STATIC FILES (CSS, JS, etc)
+# STATIC FILES (CSS, JS, etc)
 STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
@@ -151,7 +176,7 @@ STORAGES = {
 WHITENOISE_MANIFEST_STRICT = False
 
 
-# 🔥 MEDIA (IMÁGENES SUBIDAS)
+# MEDIA (IMÁGENES SUBIDAS)
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
 
@@ -159,21 +184,28 @@ MEDIA_ROOT = BASE_DIR / "media"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 
-CACHES = {
-    "default": {
-        "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "tienda-regalos-security",
+REDIS_URL = os.getenv("REDIS_URL", "").strip()
+if REDIS_URL:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.redis.RedisCache",
+            "LOCATION": REDIS_URL,
+            "KEY_PREFIX": "tienda_regalos",
+        }
     }
-}
+else:
+    CACHES = {
+        "default": {
+            "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
+            "LOCATION": "tienda-regalos-security",
+        }
+    }
 
 
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = "Lax"
-SESSION_COOKIE_AGE = int(os.getenv("DJANGO_SESSION_COOKIE_AGE", str(60 * 60 * 24 * 30)))
-SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool(
-    "DJANGO_SESSION_EXPIRE_AT_BROWSER_CLOSE",
-    False,
-)
+SESSION_COOKIE_AGE = env_int("DJANGO_SESSION_COOKIE_AGE", 60 * 60 * 24 * 30, minimum=300)
+SESSION_EXPIRE_AT_BROWSER_CLOSE = env_bool("DJANGO_SESSION_EXPIRE_AT_BROWSER_CLOSE", False)
 
 LOGIN_URL = "login"
 LOGIN_REDIRECT_URL = "account_profile"
@@ -189,13 +221,17 @@ SECURE_CROSS_ORIGIN_OPENER_POLICY = "same-origin"
 SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
 
 
-ADMIN_LOGIN_MAX_ATTEMPTS = int(os.getenv("DJANGO_ADMIN_LOGIN_MAX_ATTEMPTS", "5"))
-ADMIN_LOGIN_BLOCK_MINUTES = int(os.getenv("DJANGO_ADMIN_LOGIN_BLOCK_MINUTES", "15"))
-CUSTOMER_LOGIN_MAX_ATTEMPTS = int(os.getenv("DJANGO_CUSTOMER_LOGIN_MAX_ATTEMPTS", "8"))
-CUSTOMER_LOGIN_BLOCK_MINUTES = int(os.getenv("DJANGO_CUSTOMER_LOGIN_BLOCK_MINUTES", "15"))
+ADMIN_LOGIN_MAX_ATTEMPTS = env_int("DJANGO_ADMIN_LOGIN_MAX_ATTEMPTS", 5, minimum=1)
+ADMIN_LOGIN_BLOCK_MINUTES = env_int("DJANGO_ADMIN_LOGIN_BLOCK_MINUTES", 15, minimum=1)
+CUSTOMER_LOGIN_MAX_ATTEMPTS = env_int("DJANGO_CUSTOMER_LOGIN_MAX_ATTEMPTS", 8, minimum=1)
+CUSTOMER_LOGIN_BLOCK_MINUTES = env_int("DJANGO_CUSTOMER_LOGIN_BLOCK_MINUTES", 15, minimum=1)
+CUSTOMER_SIGNUP_MAX_ATTEMPTS = env_int("DJANGO_CUSTOMER_SIGNUP_MAX_ATTEMPTS", 5, minimum=1)
+CUSTOMER_SIGNUP_BLOCK_MINUTES = env_int("DJANGO_CUSTOMER_SIGNUP_BLOCK_MINUTES", 60, minimum=1)
+CHECKOUT_REQUESTS_PER_MINUTE = env_int("DJANGO_CHECKOUT_REQUESTS_PER_MINUTE", 10, minimum=1)
 TRUST_X_FORWARDED_FOR = env_bool("DJANGO_TRUST_X_FORWARDED_FOR", False)
-TELEMETRY_EVENTS_PER_MINUTE = int(os.getenv("DJANGO_TELEMETRY_EVENTS_PER_MINUTE", "90"))
+TELEMETRY_EVENTS_PER_MINUTE = env_int("DJANGO_TELEMETRY_EVENTS_PER_MINUTE", 90, minimum=1)
 BUSINESS_WHATSAPP_NUMBER = os.getenv("BUSINESS_WHATSAPP_NUMBER", "573116262155")
+RESERVE_STOCK_ON_QUOTE = env_bool("DJANGO_RESERVE_STOCK_ON_QUOTE", True)
 
 LOGGING = {
     "version": 1,
@@ -212,14 +248,19 @@ LOGGING = {
             "level": os.getenv("DJANGO_TELEMETRY_LOG_LEVEL", "INFO"),
             "propagate": False,
         },
+        "storefront.security": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_SECURITY_LOG_LEVEL", "WARNING"),
+            "propagate": False,
+        },
     },
 }
 
 
-# 🔥 PRODUCCIÓN
+# PRODUCCIÓN
 SESSION_COOKIE_SECURE = not DEBUG
 CSRF_COOKIE_SECURE = not DEBUG
 SECURE_SSL_REDIRECT = env_bool("DJANGO_SECURE_SSL_REDIRECT", not DEBUG)
-SECURE_HSTS_SECONDS = 31536000 if not DEBUG else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = not DEBUG
-SECURE_HSTS_PRELOAD = not DEBUG
+SECURE_HSTS_SECONDS = env_int("DJANGO_SECURE_HSTS_SECONDS", 31536000 if not DEBUG else 0, minimum=0)
+SECURE_HSTS_INCLUDE_SUBDOMAINS = env_bool("DJANGO_SECURE_HSTS_INCLUDE_SUBDOMAINS", not DEBUG)
+SECURE_HSTS_PRELOAD = env_bool("DJANGO_SECURE_HSTS_PRELOAD", not DEBUG)

@@ -171,7 +171,7 @@
                 <h4>Atenci&oacute;n</h4>
                 <p>Bello, Antioquia, Colombia</p>
                 <p>Atenci&oacute;n en Medell&iacute;n y &aacute;rea metropolitana</p>
-                <p>WhatsApp: +57 311 626 2155</p>
+                <p>WhatsApp: {{ business_phone_display }}</p>
             </div>
 
             <div class="footer-card">
@@ -188,7 +188,7 @@
             <div class="footer-card">
                 <h4>Redes</h4>
                 <div class="social-links">
-                    <a href="https://www.instagram.com/casitaregalos/?hl=zh-cn" target="_blank" rel="noopener noreferrer external" class="social-link instagram" aria-label="Abrir Instagram de Casita de Regalos" title="Instagram">
+                    <a href="{{ instagram_url }}" target="_blank" rel="noopener noreferrer external" class="social-link instagram" aria-label="Abrir Instagram de Casita de Regalos" title="Instagram">
                         <span class="social-icon" aria-hidden="true">
                             <svg viewBox="0 0 24 24">
                                 <path d="M7.75 2h8.5A5.75 5.75 0 0 1 22 7.75v8.5A5.75 5.75 0 0 1 16.25 22h-8.5A5.75 5.75 0 0 1 2 16.25v-8.5A5.75 5.75 0 0 1 7.75 2Zm0 1.75A4 4 0 0 0 3.75 7.75v8.5a4 4 0 0 0 4 4h8.5a4 4 0 0 0 4-4v-8.5a4 4 0 0 0-4-4h-8.5Zm8.88 1.5a1.12 1.12 0 1 1 0 2.24 1.12 1.12 0 0 1 0-2.24ZM12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10Zm0 1.75A3.25 3.25 0 1 0 12 15.25 3.25 3.25 0 0 0 12 8.75Z"/>
@@ -367,7 +367,7 @@
                         class="assistant-input"
                         data-assistant-input
                         placeholder="Ej.: regalo para mam&aacute;, $80.000"
-                        maxlength="220"
+                        maxlength="500"
                     >
                     <button type="submit" class="assistant-send" data-assistant-send aria-label="Enviar mensaje">→</button>
                 </form>

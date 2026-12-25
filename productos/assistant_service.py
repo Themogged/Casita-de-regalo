@@ -9,11 +9,15 @@ from django.core.cache import cache
 from django.db.models import Q
 from django.urls import reverse
 
+from tienda_regalos.formatting import format_cop
+
 from .models import Categoria, Producto
 from .whatsapp import DEFAULT_ASSISTANCE_MESSAGE, PAYMENT_DATA_MESSAGE, build_whatsapp_url
 
 
 logger = logging.getLogger(__name__)
+
+_UNIT_PRICE_RE = re.compile(r"(\d[\d.,]*)\s*(mil|k)\b")
 
 
 class AssistantProviderError(Exception):
@@ -27,7 +31,7 @@ def _normalize_text(value):
 
 
 def _format_cop(value):
-    return f"${int(value):,} COP".replace(",", ".")
+    return format_cop(value, with_suffix=True)
 
 
 ASSISTANT_SITE_GUIDE = "\n".join(
@@ -64,7 +68,7 @@ def _get_openai_api_key():
 
 
 def _get_openai_model():
-    return os.getenv("OPENAI_ASSISTANT_MODEL", "gpt-4o-mini").strip() or "gpt-4o-mini"
+    return os.getenv("OPENAI_ASSISTANT_MODEL", "gpt-4.1-mini").strip() or "gpt-4.1-mini"
 
 
 def _serialize_catalog_context():
@@ -75,7 +79,7 @@ def _serialize_catalog_context():
 
     active_products = list(
         Producto.objects.select_related("categoria")
-        .filter(stock__gt=0)
+        .filter(activo=True, stock__gt=0)
         .order_by("-destacado", "precio", "nombre")
     )
 
@@ -96,9 +100,9 @@ def _serialize_catalog_context():
         for summary in sorted(category_summary.values(), key=lambda item: item["name"].casefold())
     ]
 
-    featured_lines = [
+    catalog_lines = [
         f"- {producto.nombre} ({producto.categoria.nombre if producto.categoria else 'Sin categoría'}) por {_format_cop(producto.precio)}."
-        for producto in active_products[:14]
+        for producto in active_products[:60]
     ]
 
     context = "\n".join(
@@ -113,8 +117,8 @@ def _serialize_catalog_context():
             ASSISTANT_SITE_GUIDE,
             "Categorías activas:",
             category_lines and "\n".join(category_lines) or "- Sin categorías cargadas.",
-            "Referencias destacadas del catálogo:",
-            featured_lines and "\n".join(featured_lines) or "- Sin productos destacados disponibles.",
+            "Referencias disponibles del catálogo:",
+            catalog_lines and "\n".join(catalog_lines) or "- Sin productos destacados disponibles.",
         ]
     )
 
@@ -244,7 +248,7 @@ def _extract_output_text(payload):
     return "\n".join(fragment.strip() for fragment in fragments if fragment.strip()).strip()
 
 
-def _call_openai_responses_api(message, history, cart_context="", assistant_context=""):
+def _call_openai_responses_api(message, history, cart_context="", assistant_context="", user_page_context=""):
     api_key = _get_openai_api_key()
     if not api_key:
         raise AssistantProviderError("OPENAI_API_KEY no está configurada.")
@@ -269,10 +273,14 @@ def _call_openai_responses_api(message, history, cart_context="", assistant_cont
             }
         )
 
+    user_message = message.strip()
+    if user_page_context:
+        user_message = f"[{user_page_context}]\n\n{user_message}"
+
     inputs.append(
         {
             "role": "user",
-            "content": [{"type": "input_text", "text": message.strip()}],
+            "content": [{"type": "input_text", "text": user_message}],
         }
     )
 
@@ -294,7 +302,7 @@ def _call_openai_responses_api(message, history, cart_context="", assistant_cont
     )
 
     try:
-        with request.urlopen(req, timeout=20) as response:
+        with request.urlopen(req, timeout=10) as response:
             response_body = response.read().decode("utf-8")
     except error.HTTPError as exc:
         body = exc.read().decode("utf-8", errors="replace")
@@ -379,31 +387,42 @@ def _detect_price_range(normalized):
         if keyword in normalized:
             return price_range
 
-    raw_numbers = re.findall(r"\d[\d.,]*", normalized)
-    numbers = []
-    for raw_number in raw_numbers:
-        digits = re.sub(r"\D", "", raw_number)
-        if not digits:
-            continue
-        number = int(digits)
-        if number < 1000 and any(marker in normalized for marker in [" mil", " k", "k "]):
-            number *= 1000
-        numbers.append(number)
+    # Match explicit currency suffixes directly attached to their number
+    # so phrases like "cumple 15 años, tengo 50 mil" never scale 15 -> 15000.
+    unit_numbers = []
+    for match in _UNIT_PRICE_RE.finditer(normalized):
+        digits = re.sub(r"\D", "", match.group(1))
+        if digits:
+            val = int(digits)
+            unit_numbers.append(val * 1000 if val < 1000 else val)
+
+    numbers = list(unit_numbers)
+    if not numbers:
+        raw_numbers = re.findall(r"\d[\d.,]*", normalized)
+        for raw_number in raw_numbers:
+            digits = re.sub(r"\D", "", raw_number)
+            if digits:
+                numbers.append(int(digits))
 
     if not numbers:
         return None
 
     budget_markers = ["$", "cop", " mil", "presupuesto", "precio", "invertir", "tengo", "cuento con", "hasta"]
-    if not any(marker in normalized for marker in budget_markers) and max(numbers) < 10000:
+    if not unit_numbers and not any(marker in normalized for marker in budget_markers) and max(numbers) < 10000:
         return None
 
-    if len(numbers) >= 2 and any(marker in normalized for marker in ["entre", "desde", "de "]):
+    if len(numbers) >= 2 and any(marker in normalized for marker in ["entre", "desde"]):
         minimum, maximum = sorted(numbers[-2:])
         return max(10000, minimum), maximum
 
     amount = max(numbers)
     if amount < 1000:
-        amount *= 1000
+        if unit_numbers:
+            amount *= 1000
+        elif not any(marker in normalized for marker in ("$", "cop", "presupuesto")):
+            return None
+        else:
+            amount *= 1000
 
     if any(marker in normalized for marker in ["hasta", "maximo", "presupuesto", "tengo", "cuento con"]):
         return max(10000, int(amount * 0.55)), amount
@@ -437,9 +456,9 @@ def _detect_intent_and_context(message, history=None, cart=None):
     current_intents = []
     contextual_intents = []
     for intent, tokens in intent_map.items():
-        if any(token in normalized for token in tokens):
+        if any(re.search(rf"\b{re.escape(token)}\b", normalized) for token in tokens):
             current_intents.append(intent)
-        if any(token in contextualized for token in tokens):
+        if any(re.search(rf"\b{re.escape(token)}\b", contextualized) for token in tokens):
             contextual_intents.append(intent)
 
     category_index = _get_category_index()
@@ -503,7 +522,7 @@ def _detect_intent_and_context(message, history=None, cart=None):
             product_query |= Q(nombre__icontains=token) | Q(descripcion__icontains=token)
         matched_products = list(
             Producto.objects.select_related("categoria")
-            .filter(stock__gt=0)
+            .filter(activo=True, stock__gt=0)
             .filter(product_query)
             .order_by("-destacado", "precio", "nombre")[:3]
         )
@@ -529,7 +548,7 @@ def _detect_intent_and_context(message, history=None, cart=None):
 
 
 def _find_recommended_products(context_data, limit=3):
-    query = Producto.objects.select_related("categoria").filter(stock__gt=0)
+    query = Producto.objects.select_related("categoria").filter(activo=True, stock__gt=0)
     category = context_data["category"]
     price_range = context_data["price_range"]
     intents = set(context_data["intents"])
@@ -555,13 +574,13 @@ def _find_recommended_products(context_data, limit=3):
     if category:
         return list(
             Producto.objects.select_related("categoria")
-            .filter(stock__gt=0, categoria=category)
+            .filter(activo=True, stock__gt=0, categoria=category)
             .order_by("-destacado", "precio", "nombre")[:limit]
         )
 
     return list(
         Producto.objects.select_related("categoria")
-        .filter(stock__gt=0)
+        .filter(activo=True, stock__gt=0)
         .order_by("-destacado", "precio", "nombre")[:limit]
     )
 
@@ -807,16 +826,6 @@ def _build_fallback_message(context_data):
     )
 
 
-def _fallback_reply(message, history=None, cart=None):
-    context_data = _detect_intent_and_context(message, history=history, cart=cart)
-    return {
-        "message": _build_fallback_message(context_data),
-        "mode": "fallback",
-        "configured": False,
-        "actions": _build_fallback_actions(context_data),
-    }
-
-
 def _personalize_fallback(message, response_text, memory_facts=None, page_context=None):
     memory_facts = memory_facts or []
     page_context = page_context or {}
@@ -848,6 +857,7 @@ def get_assistant_reply(
     cart=None,
     *,
     assistant_context="",
+    user_page_context="",
     memory_facts=None,
     page_context=None,
     order_context=None,
@@ -880,6 +890,7 @@ def get_assistant_reply(
                 history or [],
                 cart_context=cart_context,
                 assistant_context=assistant_context,
+                user_page_context=user_page_context,
             )
             return {
                 "message": ai_message,

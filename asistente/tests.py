@@ -68,7 +68,7 @@ class AssistantMemoryTests(TestCase):
         special_date = extract_memory_candidate("Nuestro aniversario es 15 de mayo")
 
         self.assertEqual(person.category, AssistantMemory.Category.PEOPLE)
-        self.assertEqual(person.content, "pareja: laura")
+        self.assertEqual(person.content, "pareja: Laura")
         self.assertEqual(special_date.category, AssistantMemory.Category.DATES)
         self.assertTrue(special_date.is_sensitive)
 
@@ -177,3 +177,24 @@ class AssistantMemoryTests(TestCase):
         self.assertTrue(context["assistant_memory_enabled"])
         self.assertTrue(context["assistant_memory_active"])
         self.assertEqual(context["assistant_memory_count"], 1)
+
+    def test_edicion_manual_rechaza_datos_sensibles(self):
+        from .forms import MemoryEditForm
+
+        memory = AssistantMemory.objects.create(
+            user=self.user,
+            category=AssistantMemory.Category.PREFERENCES,
+            key="favorite_color",
+            content="rosa",
+        )
+        form = MemoryEditForm(
+            data={
+                "category": AssistantMemory.Category.PREFERENCES,
+                "memory_type": AssistantMemory.MemoryType.PREFERENCE,
+                "content": "mi cvv es 123",
+                "importance": 3,
+            },
+            instance=memory,
+        )
+        self.assertFalse(form.is_valid())
+        self.assertIn("content", form.errors)

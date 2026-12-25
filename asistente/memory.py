@@ -90,14 +90,15 @@ def redact_sensitive_content(content):
 
 
 def extract_memory_candidate(message):
-    normalized = normalize_text(message)
+    original = " ".join(str(message or "").split())
+    normalized = normalize_text(original)
     person_match = re.search(
-        r"(?:mi|para mi)\s+(pareja|espos[oa]|hij[oa]|mama|papa|amig[oa])\s+se llama\s+([a-z][a-z\s-]{1,45})",
-        normalized,
+        r"(?:mi|para mi)\s+(pareja|espos[oa]|hij[oa]|mam[aá]|pap[aá]|amig[oa])\s+se llama\s+([A-Za-zÁÉÍÓÚáéíóúÑñ][A-Za-zÁÉÍÓÚáéíóúÑñ\s-]{1,45})",
+        original,
         re.I,
     )
     if person_match:
-        relationship = person_match.group(1).strip()
+        relationship = normalize_text(person_match.group(1)).strip()
         name = person_match.group(2).strip(" .,-")
         return MemoryCandidate(
             AssistantMemory.Category.PEOPLE,
@@ -123,8 +124,24 @@ def extract_memory_candidate(message):
             True,
         )
 
+    original_name_match = re.search(
+        r"(?:me llamo|mi nombre es)\s+([A-Za-zÁÉÍÓÚáéíóúÑñ][A-Za-zÁÉÍÓÚáéíóúÑñ\s-]{1,45})",
+        original,
+        re.I,
+    )
+    if original_name_match:
+        name = original_name_match.group(1).strip(" .,-")
+        if name and memory_is_safe(name):
+            return MemoryCandidate(
+                "identity",
+                "preferred_name",
+                name,
+                4,
+                False,
+                AssistantMemory.MemoryType.OBSERVATION,
+            )
+
     patterns = (
-        (r"(?:me llamo|mi nombre es)\s+([a-z][a-z\s-]{1,45})", "identity", "preferred_name", 4, False),
         (r"(?:mi color favorito es|prefiero (?:el )?color|me gusta (?:el )?color)\s+([a-z\s-]{3,40})", "preferences", "favorite_color", 3, False),
         (r"(?:mi estilo favorito es|prefiero (?:un )?estilo)\s+([a-z\s-]{3,60})", "preferences", "favorite_style", 3, False),
         (r"(?:mi presupuesto habitual es|suelo gastar)\s+([$0-9.\s-]{3,40})", "budget", "usual_budget", 4, False),
@@ -157,7 +174,6 @@ def retrieve_relevant_memories(user, query, limit=6):
         return []
     query_vector = build_embedding(query)
     now = timezone.now()
-    AssistantMemory.objects.filter(user=user, expires_at__lte=now).delete()
     memories = list(
         AssistantMemory.objects.filter(
             user=user,
@@ -281,12 +297,21 @@ def record_conversation_turn(user, user_message, assistant_message):
 
 
 def _compact_conversation(conversation, profile):
-    messages = list(conversation.messages.order_by("-created_at")[:80])
-    if len(messages) < 60:
+    total_messages = conversation.messages.count()
+    if total_messages < 60 or total_messages % 20 != 0:
         return
+    messages = list(conversation.messages.order_by("-created_at")[:80])
     ordered = list(reversed(messages))
     summary_lines = [f"{message.role}: {message.content[:180]}" for message in ordered[:40]]
-    summary = " | ".join(summary_lines)[-5000:]
+    kept = []
+    current_len = 0
+    for line in reversed(summary_lines):
+        addition = len(line) + (3 if kept else 0)
+        if current_len + addition > 5000:
+            break
+        kept.append(line)
+        current_len += addition
+    summary = " | ".join(reversed(kept))
     conversation.summary = summary
     conversation.save(update_fields=["summary", "updated_at"])
     profile.conversation_summary = summary

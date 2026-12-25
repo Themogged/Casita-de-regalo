@@ -1,6 +1,6 @@
-from decimal import Decimal, InvalidOperation
-
 from django import template
+
+from tienda_regalos.formatting import format_cop
 
 
 register = template.Library()
@@ -8,10 +8,4 @@ register = template.Library()
 
 @register.filter
 def cop(value):
-    try:
-        amount = Decimal(value)
-    except (InvalidOperation, TypeError, ValueError):
-        return value
-
-    entero = int(amount.quantize(Decimal("1")))
-    return f"${entero:,}".replace(",", ".")
+    return format_cop(value)

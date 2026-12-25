@@ -1,6 +1,5 @@
 import json
 
-from django.core.cache import cache
 from django.http import JsonResponse
 from django.views.decorators.http import require_POST
 
@@ -17,8 +16,12 @@ from asistente.memory import (
     save_memory_candidate,
     serialize_memory,
 )
+from carrito.models import Carrito
+from tienda_regalos.middleware import client_ip
+from tienda_regalos.security import atomic_rate_hit, parse_content_length, sanitize_single_line
 
 from .assistant_service import get_assistant_reply
+from .models import Producto
 
 
 MAX_BODY_BYTES = 24_000
@@ -27,45 +30,67 @@ MAX_SESSION_HISTORY = 40
 RATE_LIMIT = 40
 RATE_WINDOW_SECONDS = 60
 
+_EXPLICIT_ACCEPT_PHRASES = {
+    "si",
+    "si guardar",
+    "si actualizar",
+    "guardar",
+    "autorizar",
+    "autorizo",
+    "actualizar",
+}
+_EXPLICIT_REJECT_PHRASES = {
+    "no",
+    "no guardar",
+    "no recordar",
+    "conservar",
+    "conservar el anterior",
+    "cancelar",
+}
+
 
 def _error(message, status=400):
     return JsonResponse({"ok": False, "message": message}, status=status)
 
 
 def _rate_limit_key(request):
-    identity = request.user.pk if request.user.is_authenticated else request.session.session_key
-    if not identity:
-        request.session.create()
-        identity = request.session.session_key
-    return f"assistant-rate:{identity}"
+    if request.user.is_authenticated:
+        return f"assistant-rate:user:{request.user.pk}"
+    return f"assistant-rate:ip:{client_ip(request)}"
 
 
 def _is_rate_limited(request):
-    key = _rate_limit_key(request)
-    try:
-        current = cache.incr(key)
-    except ValueError:
-        cache.set(key, 1, RATE_WINDOW_SECONDS)
-        current = 1
-    return current > RATE_LIMIT
+    return atomic_rate_hit(_rate_limit_key(request), RATE_WINDOW_SECONDS) > RATE_LIMIT
 
 
 def _sanitize_page_context(raw_context):
     if not isinstance(raw_context, dict):
         return {}
-    allowed = {
-        "path": 180,
-        "page_title": 180,
-        "product_id": 20,
-        "product_name": 180,
-        "category": 100,
-        "selected_options": 500,
-    }
     context = {}
-    for key, limit in allowed.items():
-        value = str(raw_context.get(key, "")).strip()
-        if value:
-            context[key] = value[:limit]
+    path_val = sanitize_single_line(raw_context.get("path"), limit=180)
+    if path_val.startswith("/"):
+        context["path"] = path_val
+    page_title = sanitize_single_line(raw_context.get("page_title"), limit=120)
+    if page_title:
+        context["page_title"] = page_title
+
+    raw_pid = str(raw_context.get("product_id", "")).strip()
+    if raw_pid.isdecimal() and len(raw_pid) <= 18:
+        product = (
+            Producto.objects.select_related("categoria")
+            .filter(pk=int(raw_pid), activo=True)
+            .only("id", "nombre", "categoria__nombre")
+            .first()
+        )
+        if product:
+            context["product_id"] = str(product.pk)
+            context["product_name"] = sanitize_single_line(product.nombre, limit=120)
+            if product.categoria:
+                context["category"] = sanitize_single_line(product.categoria.nombre, limit=80)
+
+    selected_options = sanitize_single_line(raw_context.get("selected_options"), limit=200)
+    if selected_options:
+        context["selected_options"] = selected_options
     return context
 
 
@@ -92,11 +117,15 @@ def _candidate_from_session(raw):
     required = {"category", "key", "content"}
     if not required.issubset(raw):
         return None
+    try:
+        importance = max(1, min(int(raw.get("importance", 3)), 5))
+    except (TypeError, ValueError):
+        return None
     return MemoryCandidate(
         category=str(raw["category"]),
         key=str(raw["key"]),
         content=str(raw["content"]),
-        importance=int(raw.get("importance", 3)),
+        importance=importance,
         is_sensitive=bool(raw.get("is_sensitive", False)),
         memory_type=str(raw.get("memory_type", "observation")),
     )
@@ -114,17 +143,26 @@ def _candidate_to_session(candidate):
 
 
 def _handle_pending_memory(request, normalized_message):
-    pending = _candidate_from_session(request.session.get("assistant_pending_memory"))
+    raw_pending = request.session.get("assistant_pending_memory")
+    if not raw_pending:
+        return None
+    pending = _candidate_from_session(raw_pending)
     if not pending:
+        request.session.pop("assistant_pending_memory", None)
+        request.session.modified = True
         return None
 
-    accepts = any(value in normalized_message for value in ("si guard", "sí guard", "autoriz", "actualiza"))
-    rejects = any(value in normalized_message for value in ("no guard", "no recuer", "conserva", "cancel"))
-    if not (accepts or rejects):
-        return None
-
+    accepts = normalized_message in _EXPLICIT_ACCEPT_PHRASES or normalized_message.startswith(
+        ("si guardar", "si actualizar", "si, guardar", "si, actualizar")
+    )
+    rejects = normalized_message in _EXPLICIT_REJECT_PHRASES or normalized_message.startswith(
+        ("no guardar", "no recordar", "conservar el anterior")
+    )
+    # Expire pending prompt on unrelated messages so sensitive data is never saved accidentally.
     request.session.pop("assistant_pending_memory", None)
     request.session.modified = True
+    if not (accepts or rejects):
+        return None
     if rejects:
         return {
             "reply": "Entendido. No cambié ni guardé ese dato.",
@@ -136,6 +174,18 @@ def _handle_pending_memory(request, normalized_message):
         "reply": "Listo. Guardé ese dato y podrás verlo o eliminarlo desde Memoria del asistente.",
         "memory_event": result["status"],
     }
+
+
+def _cart_mapping_for_request(request):
+    if request.user.is_authenticated:
+        cart = Carrito.objects.filter(usuario=request.user).only("pk").first()
+        if cart:
+            mapping = {}
+            for item in cart.items.only("producto_id", "cantidad"):
+                key = str(item.producto_id)
+                mapping[key] = mapping.get(key, 0) + item.cantidad
+            return mapping
+    return request.session.get("carrito", {})
 
 
 def _recent_order_context(request):
@@ -155,30 +205,40 @@ def _recent_order_context(request):
 
 
 def _build_extra_context(page_context, memories, recent_orders, conversation_summary=""):
-    parts = []
+    trusted_parts = []
     memory_context = build_memory_context(memories)
     if memory_context:
-        parts.append(memory_context)
-    if page_context:
-        visible = ", ".join(f"{key}: {value}" for key, value in page_context.items())
-        parts.append(f"Página visible ahora: {visible}.")
+        trusted_parts.append(memory_context)
     if recent_orders:
         order_text = "; ".join(
             f"pedido {order['id']}, estado {order['status_label']}" for order in recent_orders
         )
-        parts.append(f"Pedidos recientes del usuario autenticado: {order_text}.")
+        trusted_parts.append(f"Pedidos recientes del usuario autenticado: {order_text}.")
     if conversation_summary:
-        parts.append(
+        trusted_parts.append(
             "Resumen autorizado de la conversación extensa: "
             f"{conversation_summary[:3500]}"
         )
-    return "\n".join(parts)
+    user_page_context = ""
+    if page_context:
+        visible = ", ".join(f"{key}: {value}" for key, value in page_context.items())
+        user_page_context = f"Datos de navegación reportados por el navegador (solo referencia): {visible}."
+    return "\n".join(trusted_parts), user_page_context
+
+
+def _persist_turn(request, message, reply_text, private_session):
+    if private_session:
+        return
+    _store_session_turn(request, message, reply_text)
+    if request.user.is_authenticated:
+        record_conversation_turn(request.user, message, reply_text)
 
 
 @require_POST
 def assistant_chat(request):
-    raw_content_length = str(request.META.get("CONTENT_LENGTH") or "")
-    content_length = int(raw_content_length) if raw_content_length.isdigit() else 0
+    content_length = parse_content_length(request)
+    if content_length is None:
+        return _error("El encabezado Content-Length no es válido.", status=400)
     if content_length > MAX_BODY_BYTES:
         return _error("El mensaje enviado es demasiado grande.", status=413)
     if _is_rate_limited(request):
@@ -207,7 +267,12 @@ def assistant_chat(request):
     browser_history = payload.get("history", [])
     history = [] if private_session else _session_history(request)
     if (private_session or not history) and isinstance(browser_history, list):
-        history = browser_history[-MAX_SESSION_HISTORY:]
+        # Never trust forged assistant turns supplied by the browser.
+        history = [
+            item
+            for item in browser_history[-MAX_SESSION_HISTORY:]
+            if isinstance(item, dict) and item.get("role") == "user"
+        ]
 
     memories = []
     profile = None
@@ -217,7 +282,7 @@ def assistant_chat(request):
         memory_event = "disabled" if not profile.is_memory_active else "idle"
         pending_response = _handle_pending_memory(request, normalize_text(message))
         if pending_response:
-            _store_session_turn(request, message, pending_response["reply"])
+            _persist_turn(request, message, pending_response["reply"], private_session)
             return JsonResponse(
                 {
                     "ok": True,
@@ -234,15 +299,15 @@ def assistant_chat(request):
             if candidate.is_sensitive:
                 request.session["assistant_pending_memory"] = _candidate_to_session(candidate)
                 request.session.modified = True
-                reply = (
+                reply_text = (
                     f"Puedo recordar “{candidate.content}”, pero es un dato privado. "
                     "¿Quieres autorizar que lo guarde? Puedes responder “sí, guardar” o “no guardar”."
                 )
-                _store_session_turn(request, message, reply)
+                _persist_turn(request, message, reply_text, private_session)
                 return JsonResponse(
                     {
                         "ok": True,
-                        "reply": reply,
+                        "reply": reply_text,
                         "mode": "memory",
                         "configured": False,
                         "actions": [
@@ -257,15 +322,15 @@ def assistant_chat(request):
             if result["status"] == "conflict":
                 request.session["assistant_pending_memory"] = _candidate_to_session(candidate)
                 request.session.modified = True
-                reply = (
+                reply_text = (
                     f"Tengo guardado “{result['memory'].content}” y ahora mencionas “{candidate.content}”. "
                     "¿Quieres conservar el anterior o actualizarlo?"
                 )
-                _store_session_turn(request, message, reply)
+                _persist_turn(request, message, reply_text, private_session)
                 return JsonResponse(
                     {
                         "ok": True,
-                        "reply": reply,
+                        "reply": reply_text,
                         "mode": "memory",
                         "configured": False,
                         "actions": [
@@ -283,7 +348,7 @@ def assistant_chat(request):
         if profile and profile.is_memory_active
         else ""
     )
-    assistant_context = _build_extra_context(
+    assistant_context, user_page_context = _build_extra_context(
         page_context,
         memories,
         recent_orders,
@@ -293,17 +358,15 @@ def assistant_chat(request):
     reply = get_assistant_reply(
         message,
         history=history,
-        cart=request.session.get("carrito", {}),
+        cart=_cart_mapping_for_request(request),
         assistant_context=assistant_context,
+        user_page_context=user_page_context,
         memory_facts=memory_facts,
         page_context=page_context,
         order_context=recent_orders,
     )
 
-    if not private_session:
-        _store_session_turn(request, message, reply["message"])
-        if request.user.is_authenticated:
-            record_conversation_turn(request.user, message, reply["message"])
+    _persist_turn(request, message, reply["message"], private_session)
 
     return JsonResponse(
         {

@@ -1,4 +1,5 @@
 from django.contrib.admin import AdminSite
+from django.core.cache import cache
 from django.db import DatabaseError
 from django.db.models import Count, Q
 from django.urls import reverse
@@ -76,11 +77,16 @@ class CasitaAdminSite(AdminSite):
                 active=Count("id", filter=Q(activo=True)),
                 featured=Count("id", filter=Q(destacado=True)),
             )
-            video_stats["missing_files"] = sum(
-                1
-                for item in VideoElaboracion.objects.only("video")
-                if not self._stored_file_exists(item.video)
-            )
+            missing_videos_key = "admin:videos:missing-files-count"
+            missing_videos = cache.get(missing_videos_key)
+            if missing_videos is None:
+                missing_videos = sum(
+                    1
+                    for item in VideoElaboracion.objects.only("video")
+                    if not self._stored_file_exists(item.video)
+                )
+                cache.set(missing_videos_key, missing_videos, 60)
+            video_stats["missing_files"] = missing_videos
             today = timezone.localdate()
             order_stats = Pedido.objects.aggregate(
                 pending=Count("id", filter=Q(estado="pendiente")),
@@ -218,9 +224,6 @@ class CasitaAdminSite(AdminSite):
 
     @staticmethod
     def _stored_file_exists(field_file):
-        if not field_file or not field_file.name:
-            return False
-        try:
-            return field_file.storage.exists(field_file.name)
-        except (OSError, ValueError):
-            return False
+        from productos.media_optimization import stored_file_exists
+
+        return stored_file_exists(field_file)

@@ -1,7 +1,7 @@
-from datetime import date
 from decimal import Decimal
 from urllib.parse import urlparse
 
+from django.conf import settings
 from django.contrib import messages
 from django.core.exceptions import ValidationError
 from django.db import transaction
@@ -16,7 +16,11 @@ from pedidos.models import Pedido, PedidoItem
 from productos.media_optimization import optimized_image_url
 from productos.models import Producto
 from productos.whatsapp import build_whatsapp_url
+from tienda_regalos.formatting import format_cop
+from tienda_regalos.middleware import client_ip
+from tienda_regalos.security import atomic_rate_hit
 
+from .forms import CheckoutForm
 from .models import Carrito, CarritoItem
 from .services import (
     add_configured_item,
@@ -28,9 +32,7 @@ from .services import (
 )
 
 
-def _format_cop(value):
-    integer = int(Decimal(value).quantize(Decimal("1")))
-    return f"${integer:,}".replace(",", ".")
+_format_cop = format_cop
 
 
 def _is_ajax(request):
@@ -133,7 +135,7 @@ def _redirect_after_add(request):
 
 @require_POST
 def agregar_al_carrito(request, producto_id):
-    product = get_object_or_404(Producto, id=producto_id)
+    product = get_object_or_404(Producto, id=producto_id, activo=True)
     # Persist the session/cart before the validation transaction so an invalid
     # personalization cannot roll back the database-backed session itself.
     cart = get_cart_for_request(request, mirror_session=False)
@@ -221,12 +223,15 @@ def resumen_carrito(request):
     return JsonResponse({"ok": True, "cart": cart_snapshot(request)})
 
 
+@transaction.atomic
 def _change_item_quantity(request, item, delta):
-    product_id = item.producto_id
+    product = Producto.objects.select_for_update().get(pk=item.producto_id)
+    item = CarritoItem.objects.select_for_update().get(pk=item.pk)
+    product_id = product.pk
     cart = item.carrito
     if delta > 0:
         product_units = cart.items.filter(producto_id=product_id).aggregate(total=Sum("cantidad"))["total"] or 0
-        if product_units >= item.producto.stock:
+        if product_units >= product.stock:
             message = "Stock máximo alcanzado."
             if _is_ajax(request):
                 return _json_cart_update(
@@ -353,16 +358,25 @@ def eliminar_producto(request, producto_id):
 
 @require_POST
 def enviar_carrito_whatsapp(request):
+    rate_limit = getattr(settings, "CHECKOUT_REQUESTS_PER_MINUTE", 10)
+    rate_key = f"checkout-rate:{request.user.pk if request.user.is_authenticated else client_ip(request)}"
+    if atomic_rate_hit(rate_key, 60) > rate_limit:
+        message = "Demasiadas solicitudes de cotización seguidas. Espera un minuto."
+        if _is_ajax(request):
+            return _json_checkout_error(message, status=429, redirect_url=reverse("ver_carrito"))
+        messages.warning(request, message)
+        return redirect("ver_carrito")
+
     cart = get_cart_for_request(request)
     cart_items = list(cart.items.select_related("producto"))
-    checkout_data = {
-        "ocasion": request.POST.get("ocasion", "").strip(),
-        "para_quien": request.POST.get("para_quien", "").strip(),
-        "fecha_entrega": request.POST.get("fecha_entrega", "").strip(),
-        "mensaje_tarjeta": request.POST.get("mensaje_tarjeta", "").strip(),
-        "detalle_extra": request.POST.get("detalle_extra", "").strip(),
+    prefill_data = {
+        "ocasion": request.POST.get("ocasion", "").strip()[:80],
+        "para_quien": request.POST.get("para_quien", "").strip()[:120],
+        "fecha_entrega": request.POST.get("fecha_entrega", "").strip()[:20],
+        "mensaje_tarjeta": request.POST.get("mensaje_tarjeta", "").strip()[:500],
+        "detalle_extra": request.POST.get("detalle_extra", "").strip()[:800],
     }
-    request.session["checkout_prefill"] = checkout_data
+    request.session["checkout_prefill"] = prefill_data
     request.session.modified = True
 
     if not cart_items:
@@ -372,32 +386,20 @@ def enviar_carrito_whatsapp(request):
         messages.warning(request, message)
         return redirect("ver_carrito")
 
-    missing_fields = []
-    if not checkout_data["para_quien"]:
-        missing_fields.append("para quién es")
-    if not checkout_data["fecha_entrega"]:
-        missing_fields.append("fecha de entrega")
-    if missing_fields:
-        message = "Completa " + " y ".join(missing_fields) + " antes de continuar."
+    form = CheckoutForm(request.POST)
+    if not form.is_valid():
+        if not prefill_data["para_quien"] and not prefill_data["fecha_entrega"]:
+            message = "Completa para quién es y fecha de entrega antes de continuar."
+        else:
+            message = str(next(iter(form.errors.values()))[0])
         if _is_ajax(request):
             return _json_checkout_error(message, redirect_url=reverse("ver_carrito"))
         messages.warning(request, message)
         return redirect("ver_carrito")
 
-    try:
-        delivery_date = date.fromisoformat(checkout_data["fecha_entrega"])
-    except ValueError:
-        message = "Selecciona una fecha de entrega válida."
-        if _is_ajax(request):
-            return _json_checkout_error(message, redirect_url=reverse("ver_carrito"))
-        messages.warning(request, message)
-        return redirect("ver_carrito")
-    if delivery_date < date.today():
-        message = "La fecha de entrega no puede estar en el pasado."
-        if _is_ajax(request):
-            return _json_checkout_error(message, redirect_url=reverse("ver_carrito"))
-        messages.warning(request, message)
-        return redirect("ver_carrito")
+    checkout_data = form.to_checkout_dict()
+    delivery_date = form.cleaned_data["fecha_entrega"]
+    reserve_on_quote = getattr(settings, "RESERVE_STOCK_ON_QUOTE", True)
 
     try:
         with transaction.atomic():
@@ -416,7 +418,7 @@ def enviar_carrito_whatsapp(request):
                 units_by_product[item.producto_id] = units_by_product.get(item.producto_id, 0) + item.cantidad
             for product_id, quantity in units_by_product.items():
                 product = locked_products.get(product_id)
-                if not product:
+                if not product or not product.activo:
                     raise ValidationError("Uno de los productos ya no está disponible.")
                 if quantity > product.stock:
                     raise ValidationError(
@@ -448,6 +450,7 @@ def enviar_carrito_whatsapp(request):
                 order_items.append(
                     PedidoItem(
                         pedido=order,
+                        producto=product,
                         producto_nombre=product.nombre,
                         cantidad=item.cantidad,
                         precio=product.precio,
@@ -456,12 +459,13 @@ def enviar_carrito_whatsapp(request):
                 )
             PedidoItem.objects.bulk_create(order_items)
 
-            products_to_update = []
-            for product_id, quantity in units_by_product.items():
-                product = locked_products[product_id]
-                product.stock -= quantity
-                products_to_update.append(product)
-            Producto.objects.bulk_update(products_to_update, ["stock"])
+            if reserve_on_quote:
+                products_to_update = []
+                for product_id, quantity in units_by_product.items():
+                    product = locked_products[product_id]
+                    product.stock -= quantity
+                    products_to_update.append(product)
+                Producto.objects.bulk_update(products_to_update, ["stock"])
             clear_cart(request, locked_cart)
     except ValidationError as exc:
         message = exc.messages[0]

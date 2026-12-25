@@ -1,8 +1,9 @@
+from decimal import Decimal
 from pathlib import PurePosixPath
 
 from django.core.exceptions import ValidationError
 from django.core.files.storage import default_storage
-from django.core.validators import FileExtensionValidator
+from django.core.validators import FileExtensionValidator, MinValueValidator
 from django.db import models
 from django.utils.functional import cached_property
 
@@ -45,23 +46,29 @@ class Categoria(models.Model):
 class Producto(models.Model):
     nombre = models.CharField(max_length=200)
     descripcion = models.TextField(blank=True)
-    precio = models.DecimalField(max_digits=10, decimal_places=2)
+    precio = models.DecimalField(
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal('0.01'))],
+    )
     stock = models.PositiveIntegerField(default=0)
     categoria = models.ForeignKey(Categoria, on_delete=models.SET_NULL, null=True, blank=True)
     imagen = models.ImageField(upload_to='productos/', blank=True, null=True)
     destacado = models.BooleanField(default=False)  # Para mostrar en portada
+    activo = models.BooleanField(default=True, db_index=True)
     fecha_creacion = models.DateTimeField(auto_now_add=True)
+    fecha_actualizacion = models.DateTimeField(auto_now=True)
 
     def __str__(self):
         return self.nombre
 
     @property
     def disponible(self):
-        return self.stock > 0
+        return self.activo and self.stock > 0
 
     @property
     def stock_label(self):
-        if self.stock <= 0:
+        if not self.activo or self.stock <= 0:
             return 'Agotado'
         if self.stock <= 3:
             return f'Últimas {self.stock} unidades'
@@ -69,7 +76,7 @@ class Producto(models.Model):
 
     @property
     def stock_badge_class(self):
-        if self.stock <= 0:
+        if not self.activo or self.stock <= 0:
             return 'stock-badge stock-badge--out'
         if self.stock <= 3:
             return 'stock-badge stock-badge--low'
@@ -77,18 +84,21 @@ class Producto(models.Model):
 
     @property
     def public_status_label(self):
-        if self.stock <= 0:
+        if not self.activo or self.stock <= 0:
             return 'Agotado'
         return 'Disponible'
 
     @property
     def public_status_badge_class(self):
-        if self.stock <= 0:
+        if not self.activo or self.stock <= 0:
             return 'stock-badge stock-badge--out'
         return 'stock-badge stock-badge--ok'
 
     class Meta:
         ordering = ['-destacado', 'nombre']
+        indexes = [
+            models.Index(fields=['activo', 'categoria', 'destacado', 'stock']),
+        ]
 
 
 class ProductoImagen(models.Model):

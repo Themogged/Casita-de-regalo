@@ -7,11 +7,13 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.db.models import Sum
 from django.urls import reverse
+from django.utils import timezone
 
 from productos.media_optimization import optimized_image_url
 from productos.models import Producto
+from tienda_regalos.formatting import format_cop
 
-from .models import Carrito, CarritoItem
+from .models import Carrito, CarritoItem, strip_image_exif
 
 
 LEGACY_CART_SESSION_KEY = "carrito"
@@ -80,8 +82,11 @@ def get_cart_for_request(request, *, mirror_session=True):
 
     request.session[PERSISTENT_CART_SESSION_KEY] = cart.pk
     legacy = normalize_cart_mapping(request.session.get(LEGACY_CART_SESSION_KEY, {}))
-    if legacy and not cart.items.exists():
-        import_legacy_cart(cart, legacy)
+    if legacy:
+        if not cart.items.exists():
+            import_legacy_cart(cart, legacy)
+        elif mirror_session:
+            mirror_cart_to_session(request, cart)
     if mirror_session:
         mirror_cart_to_session(request, cart)
     return cart
@@ -89,26 +94,33 @@ def get_cart_for_request(request, *, mirror_session=True):
 
 @transaction.atomic
 def merge_carts(source, target):
-    for source_item in source.items.select_related("producto"):
-        target_item = (
-            target.items.select_for_update()
-            .filter(
-                producto=source_item.producto,
-                configuration_key=source_item.configuration_key,
-            )
-            .first()
-        )
-        if target_item:
-            target_item.cantidad = min(
-                target_item.producto.stock,
-                target_item.cantidad + source_item.cantidad,
-            )
-            target_item.save(update_fields=["cantidad", "actualizado"])
-            continue
+    target_items = list(target.items.select_for_update().select_related("producto"))
+    target_by_key = {
+        (item.producto_id, item.configuration_key): item for item in target_items
+    }
+    units_by_product = {}
+    for item in target_items:
+        units_by_product[item.producto_id] = units_by_product.get(item.producto_id, 0) + item.cantidad
 
-        source_item.pk = None
-        source_item.carrito = target
-        source_item.save(force_insert=True)
+    for source_item in source.items.select_related("producto"):
+        product = source_item.producto
+        key = (source_item.producto_id, source_item.configuration_key)
+        target_item = target_by_key.get(key)
+        current_units = units_by_product.get(source_item.producto_id, 0)
+        available = max(0, product.stock - current_units)
+        if available <= 0:
+            continue
+        added_qty = min(source_item.cantidad, available)
+        if target_item:
+            target_item.cantidad += added_qty
+            target_item.save(update_fields=["cantidad", "actualizado"])
+        else:
+            source_item.pk = None
+            source_item.carrito = target
+            source_item.cantidad = added_qty
+            source_item.save(force_insert=True)
+            target_by_key[key] = source_item
+        units_by_product[source_item.producto_id] = current_units + added_qty
     source.delete()
     return target
 
@@ -237,14 +249,15 @@ def parse_personalization(post_data, uploaded_files=None, existing_item=None):
             fields["fecha_entrega"] = date.fromisoformat(delivery_date)
         except ValueError as exc:
             raise ValidationError("Selecciona una fecha de entrega válida.") from exc
-        if fields["fecha_entrega"] < date.today():
+        if fields["fecha_entrega"] < timezone.localdate():
             raise ValidationError("La fecha de entrega no puede estar en el pasado.")
 
     image = uploaded_files.get("imagen_cliente")
     remove_image = str(post_data.get("eliminar_imagen", "")).lower() in {"1", "true", "on"}
     if image:
-        fields["imagen_cliente"] = image
+        # Validate hash before re-encoding so identical uploads keep the same key
         fields["imagen_hash"] = _hash_upload(image)
+        fields["imagen_cliente"] = strip_image_exif(image)
     elif existing_item and not remove_image:
         fields["imagen_cliente"] = existing_item.imagen_cliente
         fields["imagen_hash"] = existing_item.imagen_hash
@@ -272,6 +285,8 @@ def add_configured_item(request, product, post_data, uploaded_files=None, *, car
         .order_by("id")
     )
     current_units = sum(existing.cantidad for existing in existing_items)
+    if product.stock <= 0:
+        raise ValidationError(f"{product.nombre} está agotado en este momento.")
     if current_units >= product.stock:
         raise ValidationError(f"Solo hay {product.stock} unidades disponibles de {product.nombre}.")
 
@@ -337,9 +352,7 @@ def update_item_personalization(item, post_data, uploaded_files=None):
     return item
 
 
-def _format_cop(value):
-    integer = int(Decimal(value).quantize(Decimal("1")))
-    return f"${integer:,}".replace(",", ".")
+_format_cop = format_cop
 
 
 def cart_snapshot(request, cart=None, *, items=None):

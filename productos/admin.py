@@ -7,9 +7,16 @@ from django.urls import reverse
 from django.utils.html import format_html
 from django.utils.http import urlencode
 
+from tienda_regalos.security import safe_spreadsheet_text
+
 from .forms import ProductoAdminForm, VideoElaboracionAdminForm
-from .media_optimization import optimized_image_url, responsive_image_srcset
+from .media_optimization import (
+    optimized_image_url,
+    responsive_image_srcset,
+    stored_file_exists as _stored_file_exists,
+)
 from .models import Categoria, Producto, ProductoImagen, VideoElaboracion
+from .signals import invalidate_catalog_caches
 
 
 class DisponibilidadFilter(admin.SimpleListFilter):
@@ -78,15 +85,6 @@ def _admin_badge(label, status='neutral', title=None):
             label,
         )
     return format_html('<span class="casita-admin-badge is-{}">{}</span>', status, label)
-
-
-def _stored_file_exists(field_file):
-    if not field_file or not field_file.name:
-        return False
-    try:
-        return field_file.storage.exists(field_file.name)
-    except (OSError, ValueError):
-        return False
 
 
 def _admin_image(image, css_class, sizes):
@@ -304,21 +302,25 @@ class ProductoAdmin(admin.ModelAdmin):
     @admin.action(description='Marcar como destacados')
     def marcar_destacado(self, request, queryset):
         updated = queryset.update(destacado=True)
+        invalidate_catalog_caches()
         self.message_user(request, f'{updated} productos marcados como destacados.', messages.SUCCESS)
 
     @admin.action(description='Quitar destacado')
     def quitar_destacado(self, request, queryset):
         updated = queryset.update(destacado=False)
+        invalidate_catalog_caches()
         self.message_user(request, f'{updated} productos dejaron de estar destacados.', messages.SUCCESS)
 
     @admin.action(description='Reponer stock a 100 unidades')
     def restablecer_stock_100(self, request, queryset):
         updated = queryset.update(stock=100)
+        invalidate_catalog_caches()
         self.message_user(request, f'{updated} productos quedaron con stock 100.', messages.SUCCESS)
 
     @admin.action(description='Marcar como agotados')
     def marcar_agotado(self, request, queryset):
         updated = queryset.update(stock=0)
+        invalidate_catalog_caches()
         self.message_user(request, f'{updated} productos quedaron como agotados.', messages.WARNING)
 
     @admin.action(description='Exportar productos seleccionados a CSV')
@@ -357,13 +359,13 @@ class ProductoAdmin(admin.ModelAdmin):
             writer.writerow(
                 [
                     producto.pk,
-                    producto.nombre,
-                    producto.categoria.nombre if producto.categoria else '',
+                    safe_spreadsheet_text(producto.nombre),
+                    safe_spreadsheet_text(producto.categoria.nombre if producto.categoria else ''),
                     producto.precio,
                     producto.stock,
                     estado,
                     'si' if producto.destacado else 'no',
-                    str(producto.imagen) if producto.imagen else '',
+                    safe_spreadsheet_text(str(producto.imagen) if producto.imagen else ''),
                     producto.galeria_count,
                     producto.fecha_creacion.isoformat() if producto.fecha_creacion else '',
                 ]

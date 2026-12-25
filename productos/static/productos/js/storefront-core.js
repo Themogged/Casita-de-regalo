@@ -1228,7 +1228,11 @@ const initMobileMenu = () => {
                         body: new FormData(cartUpdateForm),
                     });
 
-                    const data = await response.json();
+                    const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    throw new Error('Unexpected non-JSON response');
+                }
+                const data = await response.json();
                     updateCartPageState(data);
                     document.dispatchEvent(new CustomEvent('cart:updated', { detail: data }));
                     const updateOk = response.ok && data.ok !== false;
@@ -1290,7 +1294,11 @@ const initMobileMenu = () => {
                         body: new FormData(checkoutForm),
                     });
 
-                    const data = await response.json();
+                    const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    throw new Error('Unexpected non-JSON response');
+                }
+                const data = await response.json();
                     const checkoutOk = response.ok && data.ok !== false;
                     showToast(
                         data.message || 'Preparando tu pedido...',
@@ -1363,6 +1371,10 @@ const initMobileMenu = () => {
                     body: new FormData(form),
                 });
 
+                const contentType = response.headers.get('content-type') || '';
+                if (!contentType.includes('application/json')) {
+                    throw new Error('Unexpected non-JSON response');
+                }
                 const data = await response.json();
                 showAddToCartToast(data, response);
                 document.dispatchEvent(new CustomEvent('cart:updated', {

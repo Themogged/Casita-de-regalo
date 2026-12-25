@@ -1,14 +1,18 @@
 import json
 
-from django.db.models import Count
+from django.conf import settings
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
+
+from tienda_regalos.formatting import format_phone_display
 
 from .models import Producto
 from .selectors import (
     CATALOG_ATTRIBUTE_OPTIONS,
     CATALOG_FILTER_LABELS,
     CATALOG_OCCASION_OPTIONS,
+    CATALOG_ORDERINGS,
     CATALOG_ORDER_OPTIONS,
     CATALOG_PERSON_OPTIONS,
     CATALOG_PRICE_OPTIONS,
@@ -424,7 +428,7 @@ def _build_home_schema(request):
         '@type': 'LocalBusiness',
         'name': 'Casita de Regalos',
         'url': site_url,
-        'telephone': '+57 311 626 2155',
+        'telephone': format_phone_display(settings.BUSINESS_WHATSAPP_NUMBER),
         'priceRange': '$$',
         'description': (
             'Regalos personalizados, desayunos sorpresa, detalles románticos y regalos de cumpleaños '
@@ -636,7 +640,7 @@ def _build_designer_tags(producto):
 def _get_designer_products(limit=12):
     products = list(
         Producto.objects.select_related('categoria')
-        .filter(stock__gt=0)
+        .filter(activo=True, stock__gt=0)
         .order_by('-destacado', 'precio', 'nombre')[:limit]
     )
     for producto in products:
@@ -676,7 +680,9 @@ def _build_active_filter_labels(filters):
 def _build_catalog_context(request):
     busqueda = request.GET.get('q', '').strip()
     categoria_id = request.GET.get('categoria', '').strip()
-    orden = request.GET.get('orden', 'destacados')
+    orden = request.GET.get('orden', 'destacados').strip()
+    if orden not in CATALOG_ORDERINGS:
+        orden = 'destacados'
     presupuesto = request.GET.get('presupuesto', '').strip()
     ocasion = request.GET.get('ocasion', '').strip()
     persona = request.GET.get('persona', '').strip()
@@ -777,12 +783,12 @@ def inicio(request):
 
     destacados = _prepare_home_products(
         get_featured_products(
-            Producto.objects.select_related('categoria').filter(stock__gt=0),
+            Producto.objects.select_related('categoria').filter(activo=True, stock__gt=0),
             limit=4,
         )
     )
     videos_elaboracion = get_active_process_videos()
-    resumen = Producto.objects.aggregate(
+    resumen = Producto.objects.filter(activo=True).aggregate(
         total_productos=Count('id'),
         categorias=Count('categoria', distinct=True),
     )
@@ -823,30 +829,45 @@ def detalle_producto(request, producto_id):
     producto = get_object_or_404(
         Producto.objects.select_related('categoria').prefetch_related('imagenes'),
         id=producto_id,
+        activo=True,
     )
-    navegacion_qs = Producto.objects.select_related('categoria').order_by('-destacado', 'nombre', 'id')
+    navegacion_qs = Producto.objects.filter(activo=True)
     if producto.categoria_id:
-        navegacion_qs = navegacion_qs.filter(categoria=producto.categoria)
+        navegacion_qs = navegacion_qs.filter(categoria_id=producto.categoria_id)
 
-    navegacion_ids = list(navegacion_qs.values_list('id', flat=True))
-    posicion_producto = 1
-    total_en_navegacion = len(navegacion_ids)
-    producto_anterior_id = None
-    producto_siguiente_id = None
+    before_q = (
+        Q(destacado=True) if not producto.destacado else Q(pk__isnull=True)
+    ) | (
+        Q(destacado=producto.destacado, nombre__lt=producto.nombre)
+    ) | (
+        Q(destacado=producto.destacado, nombre=producto.nombre, id__lt=producto.id)
+    )
+    after_q = (
+        Q(destacado=False) if producto.destacado else Q(pk__isnull=True)
+    ) | (
+        Q(destacado=producto.destacado, nombre__gt=producto.nombre)
+    ) | (
+        Q(destacado=producto.destacado, nombre=producto.nombre, id__gt=producto.id)
+    )
 
-    if producto.id in navegacion_ids:
-        indice_actual = navegacion_ids.index(producto.id)
-        posicion_producto = indice_actual + 1
-
-        if indice_actual > 0:
-            producto_anterior_id = navegacion_ids[indice_actual - 1]
-
-        if indice_actual < total_en_navegacion - 1:
-            producto_siguiente_id = navegacion_ids[indice_actual + 1]
+    total_en_navegacion = navegacion_qs.count()
+    posicion_producto = navegacion_qs.filter(before_q).count() + 1
+    producto_anterior_id = (
+        navegacion_qs.filter(before_q)
+        .order_by('destacado', '-nombre', '-id')
+        .values_list('id', flat=True)
+        .first()
+    )
+    producto_siguiente_id = (
+        navegacion_qs.filter(after_q)
+        .order_by('-destacado', 'nombre', 'id')
+        .values_list('id', flat=True)
+        .first()
+    )
 
     relacionados = (
         Producto.objects.select_related('categoria')
-        .filter(categoria=producto.categoria)
+        .filter(categoria=producto.categoria, activo=True, stock__gt=0)
         .exclude(id=producto.id)
         .order_by('-destacado', 'nombre')[:8]
     )
