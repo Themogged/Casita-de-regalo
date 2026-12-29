@@ -1,0 +1,45 @@
+{% load moneda media_optimization %}
+{% if producto and producto.imagen %}
+<div
+    class="casita-spotlight-3d"
+    data-casita-3d-spotlight
+    data-product-image="{{ producto.imagen.url|optimized_image_url }}"
+    aria-label="Escenario 3D del regalo destacado {{ producto.nombre }}"
+>
+    <div class="casita-spotlight-stage">
+        <canvas class="casita-spotlight-canvas" data-spotlight-canvas aria-hidden="true"></canvas>
+        <img
+            class="casita-spotlight-fallback"
+            src="{{ producto.imagen.url|optimized_image_url }}"
+            alt="{{ producto.nombre }}"
+            loading="lazy"
+            decoding="async"
+        >
+        <span class="casita-spotlight-halo" aria-hidden="true"></span>
+    </div>
+    <div class="casita-spotlight-copy">
+        <span class="section-kicker">Pieza destacada · Estudio 3D</span>
+        <h3>{{ producto.nombre }}</h3>
+        <p>
+            {% if producto.descripcion %}
+                {{ producto.descripcion|truncatechars:125 }}
+            {% else %}
+                Presentaci&oacute;n especial con acabados personalizados para sorprender desde el primer instante.
+            {% endif %}
+        </p>
+        <div class="casita-spotlight-meta">
+            <strong class="casita-spotlight-price">Desde {{ producto.precio|cop }} <small>COP</small></strong>
+            <span class="casita-spotlight-hint">Mueve el cursor para girar</span>
+        </div>
+        <div class="casita-spotlight-actions">
+            <a href="{% url 'detalle_producto' producto.id %}" class="btn-secondary">Ver detalle</a>
+            {% if producto.disponible %}
+                <form method="post" action="{% url 'agregar_carrito' producto.id %}" class="js-add-to-cart-form">
+                    {% csrf_token %}
+                    <button type="submit" class="btn js-add-to-cart" data-product-id="{{ producto.id }}">Agregar a la lista</button>
+                </form>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endif %}

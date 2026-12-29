@@ -109,6 +109,7 @@
         </div>
 
         {% if productos_destacados_home %}
+            {% include 'partials/featured_spotlight_3d.html' with producto=productos_destacados_home.0 %}
             <div class="catalog-grid featured-catalog-grid">
                 {% for producto in productos_destacados_home %}
                     {% include 'partials/product_card.html' %}
@@ -248,4 +249,5 @@
 </div>
 
 </div>
+<script type="module" src="{% static 'productos/js/casita-3d.js' %}?v=vfx8" data-casita-3d-entry data-three-url="{% static 'productos/js/vendor/three.module.min.js' %}"></script>
 {% endblock %}

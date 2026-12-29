@@ -936,3 +936,270 @@
         white-space: nowrap;
     }
 }
+
+/* ==========================================================================
+   Casita 3D Studio Engine — Hero WebGL Wings & Featured 3D Pedestal
+   ========================================================================== */
+.casita-3d-hero-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+    border-radius: inherit;
+    opacity: 0.96;
+    transition: opacity 420ms ease;
+}
+
+/* Keep hero typography crisp and clickable above WebGL & ambient layers */
+.desktop-store-intro[hidden] > :not(.casita-3d-hero-canvas):not(.vfx-hero-canvas):not(.vfx-hero-grain),
+.home-hero.hero-card > :not(.casita-3d-hero-canvas):not(.vfx-hero-canvas):not(.vfx-hero-grain) {
+    position: relative;
+    z-index: 3;
+}
+
+/* Gently reduce 2D bokeh layer when WebGL 3D studio is mounted */
+.has-casita-3d .vfx-hero-canvas {
+    opacity: 0.28;
+}
+
+@media (max-width: 767px) {
+    .casita-3d-hero-canvas {
+        opacity: 0.36;
+    }
+
+    .has-casita-3d .vfx-hero-canvas {
+        opacity: 0.18;
+    }
+}
+
+/* Featured Product 3D Circular Studio Pedestal */
+.casita-spotlight-3d {
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(240px, 340px) minmax(0, 1fr);
+    align-items: center;
+    gap: 24px;
+    margin: 14px 0 22px;
+    padding: 18px 24px;
+    border-radius: 22px;
+    overflow: hidden;
+    isolation: isolate;
+    border: 1px solid rgba(226, 184, 198, 0.72);
+    background:
+        radial-gradient(420px circle at 22% 50%, rgba(255, 214, 232, 0.56), transparent 62%),
+        radial-gradient(360px circle at 84% 18%, rgba(244, 214, 146, 0.3), transparent 58%),
+        radial-gradient(320px circle at 48% 108%, rgba(220, 198, 245, 0.22), transparent 58%),
+        linear-gradient(145deg, #fffdfd 0%, #fff4f8 56%, #fdf6ef 100%);
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.96),
+        inset 0 0 0 4px rgba(255, 251, 253, 0.7),
+        inset 0 0 0 5px rgba(204, 162, 118, 0.22),
+        0 18px 40px -22px rgba(132, 18, 68, 0.22),
+        0 26px 52px -30px rgba(190, 145, 76, 0.2);
+}
+
+.casita-spotlight-stage {
+    position: relative;
+    width: 100%;
+    height: 280px;
+    border-radius: 18px;
+    display: grid;
+    place-items: center;
+    cursor: grab;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 62%, rgba(255, 255, 255, 0.85), rgba(250, 232, 240, 0.38) 65%, transparent 100%);
+}
+
+.casita-spotlight-stage:active {
+    cursor: grabbing;
+}
+
+.casita-spotlight-canvas {
+    position: relative;
+    z-index: 2;
+    width: 100%;
+    height: 100%;
+    display: block;
+    opacity: 0;
+    transition: opacity 520ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.casita-spotlight-3d.is-3d-ready .casita-spotlight-canvas {
+    opacity: 1;
+}
+
+.casita-spotlight-fallback {
+    position: absolute;
+    z-index: 2;
+    width: min(210px, 76%);
+    height: min(210px, 76%);
+    object-fit: cover;
+    border-radius: 18px;
+    border: 2px solid rgba(226, 184, 120, 0.65);
+    box-shadow: 0 20px 38px -18px rgba(132, 18, 68, 0.32);
+    transition: opacity 420ms ease, transform 420ms ease;
+}
+
+.casita-spotlight-3d.is-3d-ready .casita-spotlight-fallback {
+    opacity: 0;
+    transform: scale(0.92);
+    pointer-events: none;
+}
+
+.casita-spotlight-3d.is-fallback .casita-spotlight-canvas {
+    display: none;
+}
+
+.casita-spotlight-3d.is-fallback .casita-spotlight-hint {
+    display: none;
+}
+
+.casita-spotlight-halo {
+    position: absolute;
+    bottom: 24px;
+    left: 50%;
+    width: 190px;
+    height: 36px;
+    transform: translateX(-50%);
+    border-radius: 999px;
+    background: radial-gradient(ellipse at center, rgba(244, 199, 106, 0.44), rgba(249, 168, 199, 0.24) 48%, transparent 74%);
+    filter: blur(8px);
+    z-index: 1;
+    pointer-events: none;
+}
+
+.casita-spotlight-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 10px;
+    min-width: 0;
+}
+
+.casita-spotlight-copy h3 {
+    margin: 0;
+    font-family: var(--font-display, "Fraunces", Georgia, serif);
+    font-size: clamp(22px, 2.3vw, 29px);
+    line-height: 1.12;
+    color: #4b1029;
+}
+
+.casita-spotlight-copy p {
+    margin: 0;
+    font-size: 14px;
+    line-height: 1.5;
+    color: #6a4454;
+    max-width: 50ch;
+}
+
+.casita-spotlight-meta {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 10px 16px;
+}
+
+.casita-spotlight-price {
+    font-size: 20px;
+    font-weight: 700;
+    color: #981951;
+}
+
+.casita-spotlight-price small {
+    font-size: 12px;
+    font-weight: 600;
+    color: #7c5667;
+    letter-spacing: 0.04em;
+}
+
+.casita-spotlight-hint {
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #8f6342;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: rgba(255, 250, 242, 0.85);
+    border: 1px solid rgba(212, 168, 96, 0.4);
+}
+
+.casita-spotlight-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 10px;
+    margin-top: 2px;
+}
+
+.casita-spotlight-actions form {
+    margin: 0;
+}
+
+/* Subtle luxury microinteractions on catalog filters, search & category pills */
+.header-search,
+.catalog-search,
+.category-pill {
+    transition: border-color 220ms ease, box-shadow 240ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+.header-search:focus-within,
+.catalog-search:focus-within {
+    border-color: rgba(212, 168, 96, 0.72) !important;
+    box-shadow: 0 0 0 3px rgba(249, 168, 199, 0.25), 0 8px 20px -12px rgba(132, 18, 68, 0.22) !important;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .category-pill:hover {
+        transform: translateY(-1px);
+        box-shadow: 0 6px 14px -8px rgba(180, 35, 94, 0.28);
+    }
+}
+
+@media (max-width: 767px) {
+    .casita-spotlight-3d {
+        grid-template-columns: 1fr;
+        gap: 14px;
+        padding: 14px 14px 16px;
+        border-radius: 18px;
+    }
+
+    .casita-spotlight-stage {
+        height: 230px;
+    }
+
+    .casita-spotlight-copy h3 {
+        font-size: 21px;
+    }
+
+    .casita-spotlight-copy p {
+        font-size: 13px;
+    }
+
+    .casita-spotlight-hint {
+        display: none;
+    }
+
+    .casita-spotlight-actions {
+        width: 100%;
+    }
+
+    .casita-spotlight-actions .btn,
+    .casita-spotlight-actions .btn-secondary {
+        flex: 1 1 auto;
+        justify-content: center;
+        text-align: center;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .casita-3d-hero-canvas,
+    .casita-spotlight-canvas {
+        display: none !important;
+    }
+
+    .casita-spotlight-fallback {
+        opacity: 1 !important;
+        transform: none !important;
+    }
+}
