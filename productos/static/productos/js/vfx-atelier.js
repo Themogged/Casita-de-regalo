@@ -487,7 +487,9 @@
     function initScrollReveals() {
         if (!("IntersectionObserver" in window)) return;
         const targets = Array.from(
-            document.querySelectorAll(".product-card, .process-video-item, .step-card, .policy-card, .faq-item"),
+            document.querySelectorAll(
+                ".product-card, .process-video-item, .section-card, .instagram-card, .step-card, .policy-card, .faq-item",
+            ),
         );
         if (!targets.length) return;
 
