@@ -21,8 +21,78 @@
     const briefExtras = designer.querySelector("[data-designer-brief-extras]");
     const whatsappLinks = Array.from(document.querySelectorAll("[data-designer-whatsapp]"));
     const catalogLink = designer.querySelector("[data-designer-catalog]");
+    const detailLink = designer.querySelector("[data-designer-detail-link]");
+    const colorNameNode = designer.querySelector("[data-designer-color-name]");
+    const mobileTitle = designer.querySelector("[data-designer-mobile-title]");
+    const mobileMeta = designer.querySelector("[data-designer-mobile-meta]");
+    const presetButtons = Array.from(designer.querySelectorAll("[data-designer-preset]"));
+    const resetButton = designer.querySelector("[data-designer-reset]");
     const moreBasesButton = designer.querySelector("[data-designer-more-bases]");
     let manualProduct = null;
+
+    const PRESETS = {
+        cumple: {
+            occasion: "cumpleanos",
+            budget: "100000",
+            style: "delicado",
+            color: "#f9a8c7",
+            elements: ["globos", "desayuno"],
+            extras: ["mensaje", "topper"],
+        },
+        amor: {
+            occasion: "amor",
+            budget: "150000",
+            style: "romantico",
+            color: "#ef5f73",
+            elements: ["flores", "luces"],
+            extras: ["mensaje", "empaque"],
+        },
+        infantil: {
+            occasion: "ninos",
+            budget: "65000",
+            style: "divertido",
+            color: "#93c5fd",
+            elements: ["globos", "peluche"],
+            extras: ["mensaje", "topper"],
+        },
+        mama: {
+            occasion: "mama",
+            budget: "100000",
+            style: "elegante",
+            color: "#c4b5fd",
+            elements: ["flores", "frutas"],
+            extras: ["mensaje", "empaque"],
+        },
+    };
+
+    const setRadio = (name, value) => {
+        const input = designer.querySelector(`input[type="radio"][name="${name}"][value="${value}"]`);
+        if (input) input.checked = true;
+    };
+
+    const setCheckboxes = (name, values) => {
+        const target = new Set(values);
+        designer.querySelectorAll(`input[type="checkbox"][name="${name}"]`).forEach((input) => {
+            input.checked = target.has(input.value);
+        });
+    };
+
+    const applyPreset = (presetKey) => {
+        const preset = PRESETS[presetKey];
+        if (!preset) return;
+        setRadio("designer_occasion", preset.occasion);
+        setRadio("designer_budget", preset.budget);
+        setRadio("designer_style", preset.style);
+        setRadio("designer_color", preset.color);
+        setCheckboxes("designer_elements", preset.elements);
+        setCheckboxes("designer_extras", preset.extras);
+        manualProduct = null;
+        presetButtons.forEach((btn) => {
+            btn.classList.toggle("is-active", btn.dataset.designerPreset === presetKey);
+        });
+        updatePreview();
+        designer.dispatchEvent(new Event("change", { bubbles: true }));
+    };
 
     const checked = (name) => designer.querySelector(`[name="${name}"]:checked`);
     const checkedValues = (name) => Array.from(designer.querySelectorAll(`[name="${name}"]:checked`));
@@ -150,6 +220,17 @@
             previewTags.replaceChildren(...tagNodes);
         }
         if (previewStatus) previewStatus.textContent = activeProduct ? "Idea lista" : "Por armar";
+        if (colorNameNode) {
+            const label = state.colorLabel || "Rosa suave";
+            colorNameNode.textContent = label.charAt(0).toUpperCase() + label.slice(1);
+        }
+        if (detailLink) {
+            const productUrl = activeProduct?.dataset.url || "";
+            detailLink.href = productUrl || catalogBaseUrl;
+            detailLink.hidden = !productUrl;
+        }
+        if (mobileTitle) mobileTitle.textContent = productName;
+        if (mobileMeta) mobileMeta.textContent = `${state.occasionLabel} · desde ${productPriceLabel}`;
         if (briefOccasion) briefOccasion.textContent = state.occasionLabel || "Por definir";
         if (briefBudget) briefBudget.textContent = state.budgetLabel || "Por definir";
         if (briefStyle) briefStyle.textContent = state.styleLabel || "Por definir";
@@ -182,9 +263,20 @@
         }
     };
 
-    designer.addEventListener("change", () => {
+    designer.addEventListener("change", (event) => {
+        if (!event.target?.matches?.("input")) return;
         manualProduct = null;
+        presetButtons.forEach((btn) => btn.classList.remove("is-active"));
         updatePreview();
+    });
+
+    presetButtons.forEach((btn) => {
+        btn.addEventListener("click", () => applyPreset(btn.dataset.designerPreset));
+    });
+
+    resetButton?.addEventListener("click", () => {
+        applyPreset("cumple");
+        presetButtons.forEach((btn) => btn.classList.remove("is-active"));
     });
 
     products.forEach((product) => {

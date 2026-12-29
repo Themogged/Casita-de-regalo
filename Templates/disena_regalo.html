@@ -18,75 +18,98 @@
         <span class="section-kicker"><span class="soft-emoji" aria-hidden="true">🎀</span>Diseño personalizado</span>
         <h1>Arma tu regalo a medida</h1>
         <p>
-            Configura una idea completa con estilo, presupuesto, color, elementos y acabados especiales.
-            Luego la llevamos a WhatsApp para ajustar disponibilidad, entrega y valor final.
+            Elige una combinación rápida o ajusta cada detalle en segundos. Te mostramos el modelo más cercano y tu mensaje sale listo para WhatsApp.
         </p>
-        <div style="margin-top:18px">
-            <a href="#designer-options" class="designer-gift-cta">
-                <span class="designer-gift-cta-mark" aria-hidden="true"></span>
-                <span>Empezar a crear mi regalo</span>
-            </a>
-        </div>
     </div>
     <aside class="designer-hero-panel">
-        <strong>Una guía suave para crear algo especial</strong>
+        <strong>3 pasos simples</strong>
         <ul class="designer-hero-list">
-            <li>Empieza con una referencia real del catálogo.</li>
-            <li>Define estilo, tonos y acabados con calma.</li>
-            <li>Lleva la idea a WhatsApp lista para ajustar detalles.</li>
+            <li>1. Elige ocasión, presupuesto y tonos.</li>
+            <li>2. Suma elementos y un modelo base.</li>
+            <li>3. Envía tu idea lista por WhatsApp.</li>
         </ul>
+        <a href="#designer-options" class="designer-gift-cta" style="margin-top:10px; min-height:36px; padding:7px 14px; font-size:12px;">
+            <span class="designer-gift-cta-mark" aria-hidden="true"></span>
+            <span>Empezar a crear mi regalo</span>
+        </a>
     </aside>
 </section>
 {% endblock %}
 
 {% block content %}
 <div class="designer-page" id="designer-options" data-gift-designer data-whatsapp-url="{{ whatsapp_assistance_url }}" data-catalog-url="{% url 'catalogo' %}">
+    <div class="designer-quickstart" role="group" aria-label="Atajos rápidos de regalo">
+        <span class="designer-quickstart-label">Ideas rápidas:</span>
+        <button type="button" class="designer-preset-btn" data-designer-preset="cumple">🎂 Cumple sorpresa</button>
+        <button type="button" class="designer-preset-btn" data-designer-preset="amor">💘 Aniversario</button>
+        <button type="button" class="designer-preset-btn" data-designer-preset="infantil">🧸 Infantil</button>
+        <button type="button" class="designer-preset-btn" data-designer-preset="mama">🌸 Para mamá</button>
+        <button type="button" class="designer-preset-btn is-ghost" data-designer-reset>Restablecer</button>
+    </div>
+
     <section class="designer-layout">
         <div class="designer-card page-card">
             <div class="designer-form" aria-label="Opciones para diseñar un regalo personalizado">
-                <div class="designer-section">
-                    <strong class="designer-section-title"><span>1</span> Ocasión</strong>
-                    <div class="designer-option-grid">
-                        <label class="designer-option"><input type="radio" name="designer_occasion" value="cumpleanos" data-label="Cumpleaños" checked>Cumpleaños</label>
-                        <label class="designer-option"><input type="radio" name="designer_occasion" value="amor" data-label="Amor o aniversario">Amor</label>
-                        <label class="designer-option"><input type="radio" name="designer_occasion" value="ninos" data-label="Niños o temática infantil">Niños</label>
-                        <label class="designer-option"><input type="radio" name="designer_occasion" value="mama" data-label="Mamá o familia">Mamá</label>
+                <div class="designer-form-compact-grid">
+                    <div class="designer-section">
+                        <div class="designer-section-head">
+                            <strong class="designer-section-title"><span>1</span> ¿Para qué ocasión?</strong>
+                            <span class="designer-section-hint">Elige 1</span>
+                        </div>
+                        <div class="designer-option-grid">
+                            <label class="designer-option"><input type="radio" name="designer_occasion" value="cumpleanos" data-label="Cumpleaños" checked>Cumpleaños</label>
+                            <label class="designer-option"><input type="radio" name="designer_occasion" value="amor" data-label="Amor o aniversario">Amor</label>
+                            <label class="designer-option"><input type="radio" name="designer_occasion" value="ninos" data-label="Niños o temática infantil">Niños</label>
+                            <label class="designer-option"><input type="radio" name="designer_occasion" value="mama" data-label="Mamá o familia">Mamá</label>
+                        </div>
+                    </div>
+
+                    <div class="designer-section">
+                        <div class="designer-section-head">
+                            <strong class="designer-section-title"><span>2</span> Presupuesto aproximado</strong>
+                            <span class="designer-section-hint">Valor base</span>
+                        </div>
+                        <div class="designer-option-grid">
+                            <label class="designer-option"><input type="radio" name="designer_budget" value="65000" data-label="Hasta $65.000">Hasta $65.000</label>
+                            <label class="designer-option"><input type="radio" name="designer_budget" value="100000" data-label="$65.000 - $100.000" checked>$65.000 - $100.000</label>
+                            <label class="designer-option"><input type="radio" name="designer_budget" value="150000" data-label="$100.000 - $150.000">$100.000 - $150.000</label>
+                            <label class="designer-option"><input type="radio" name="designer_budget" value="220000" data-label="Más elaborado">Más elaborado</label>
+                        </div>
+                    </div>
+
+                    <div class="designer-section">
+                        <div class="designer-section-head">
+                            <strong class="designer-section-title"><span>3</span> Estilo</strong>
+                            <span class="designer-section-hint">Elige 1</span>
+                        </div>
+                        <div class="designer-option-grid">
+                            <label class="designer-option"><input type="radio" name="designer_style" value="delicado" data-label="delicado y suave" checked>Delicado</label>
+                            <label class="designer-option"><input type="radio" name="designer_style" value="romantico" data-label="romántico">Romántico</label>
+                            <label class="designer-option"><input type="radio" name="designer_style" value="divertido" data-label="divertido y colorido">Divertido</label>
+                            <label class="designer-option"><input type="radio" name="designer_style" value="elegante" data-label="elegante">Elegante</label>
+                        </div>
+                    </div>
+
+                    <div class="designer-section">
+                        <div class="designer-color-header">
+                            <strong class="designer-section-title"><span>4</span> Color principal</strong>
+                            <span class="designer-color-name" data-designer-color-name>Rosa suave</span>
+                        </div>
+                        <div class="designer-color-row">
+                            <label class="designer-color" title="Rosa suave"><input type="radio" name="designer_color" value="#f9a8c7" data-label="rosa suave" checked><span style="background:#f9a8c7"></span></label>
+                            <label class="designer-color" title="Lila"><input type="radio" name="designer_color" value="#c4b5fd" data-label="lila"><span style="background:#c4b5fd"></span></label>
+                            <label class="designer-color" title="Dorado"><input type="radio" name="designer_color" value="#f4c76a" data-label="dorado"><span style="background:#f4c76a"></span></label>
+                            <label class="designer-color" title="Rojo amor"><input type="radio" name="designer_color" value="#ef5f73" data-label="rojo amor"><span style="background:#ef5f73"></span></label>
+                            <label class="designer-color" title="Azul"><input type="radio" name="designer_color" value="#93c5fd" data-label="azul"><span style="background:#93c5fd"></span></label>
+                        </div>
                     </div>
                 </div>
 
                 <div class="designer-section">
-                    <strong class="designer-section-title"><span>2</span> Presupuesto</strong>
-                    <div class="designer-option-grid">
-                        <label class="designer-option"><input type="radio" name="designer_budget" value="65000" data-label="Hasta $65.000">Hasta $65.000</label>
-                        <label class="designer-option"><input type="radio" name="designer_budget" value="100000" data-label="$65.000 - $100.000" checked>$65.000 - $100.000</label>
-                        <label class="designer-option"><input type="radio" name="designer_budget" value="150000" data-label="$100.000 - $150.000">$100.000 - $150.000</label>
-                        <label class="designer-option"><input type="radio" name="designer_budget" value="220000" data-label="Más elaborado">Más elaborado</label>
+                    <div class="designer-section-head">
+                        <strong class="designer-section-title"><span>5</span> ¿Qué te gustaría incluir?</strong>
+                        <span class="designer-section-hint">Puedes elegir varios</span>
                     </div>
-                </div>
-
-                <div class="designer-section">
-                    <strong class="designer-section-title"><span>3</span> Estilo</strong>
-                    <div class="designer-option-grid">
-                        <label class="designer-option"><input type="radio" name="designer_style" value="delicado" data-label="delicado y suave" checked>Delicado</label>
-                        <label class="designer-option"><input type="radio" name="designer_style" value="romantico" data-label="romántico">Romántico</label>
-                        <label class="designer-option"><input type="radio" name="designer_style" value="divertido" data-label="divertido y colorido">Divertido</label>
-                        <label class="designer-option"><input type="radio" name="designer_style" value="elegante" data-label="elegante">Elegante</label>
-                    </div>
-                </div>
-
-                <div class="designer-section">
-                    <strong class="designer-section-title"><span>4</span> Color principal</strong>
-                    <div class="designer-color-row">
-                        <label class="designer-color" title="Rosa suave"><input type="radio" name="designer_color" value="#f9a8c7" data-label="rosa suave" checked><span style="background:#f9a8c7"></span></label>
-                        <label class="designer-color" title="Lila"><input type="radio" name="designer_color" value="#c4b5fd" data-label="lila"><span style="background:#c4b5fd"></span></label>
-                        <label class="designer-color" title="Dorado"><input type="radio" name="designer_color" value="#f4c76a" data-label="dorado"><span style="background:#f4c76a"></span></label>
-                        <label class="designer-color" title="Rojo amor"><input type="radio" name="designer_color" value="#ef5f73" data-label="rojo amor"><span style="background:#ef5f73"></span></label>
-                        <label class="designer-color" title="Azul"><input type="radio" name="designer_color" value="#93c5fd" data-label="azul"><span style="background:#93c5fd"></span></label>
-                    </div>
-                </div>
-
-                <div class="designer-section">
-                    <strong class="designer-section-title"><span>5</span> Elementos</strong>
                     <div class="designer-option-grid">
                         <label class="designer-option"><input type="checkbox" name="designer_elements" value="flores" data-label="flores">Flores</label>
                         <label class="designer-option"><input type="checkbox" name="designer_elements" value="globos" data-label="globos" checked>Globos</label>
@@ -98,7 +121,10 @@
                 </div>
 
                 <div class="designer-section">
-                    <strong class="designer-section-title"><span>6</span> Acabados especiales</strong>
+                    <div class="designer-section-head">
+                        <strong class="designer-section-title"><span>6</span> Acabados especiales</strong>
+                        <span class="designer-section-hint">Opcionales</span>
+                    </div>
                     <div class="designer-option-grid">
                         <label class="designer-option"><input type="checkbox" name="designer_extras" value="mensaje" data-label="mensaje personalizado" checked>Mensaje</label>
                         <label class="designer-option"><input type="checkbox" name="designer_extras" value="empaque" data-label="empaque especial">Empaque especial</label>
@@ -109,10 +135,10 @@
 
                 {% if disenador_productos %}
                     <div class="designer-section">
-                        <strong class="designer-section-title"><span>7</span> Elige el modelo inicial</strong>
-                        <p class="designer-section-copy">
-                            Escoge el diseño del cat&aacute;logo que m&aacute;s se parece a tu idea. Luego ajustamos colores, productos, mensaje y acabados por WhatsApp.
-                        </p>
+                        <div class="designer-section-head">
+                            <strong class="designer-section-title"><span>7</span> Elige el modelo inicial</strong>
+                            <span class="designer-section-hint">Editable</span>
+                        </div>
                         <p class="designer-section-note">
                             <strong>En simple:</strong>
                             <span>No eliges el regalo final aqu&iacute;; eliges un modelo para partir y lo personalizamos contigo.</span>
@@ -139,7 +165,7 @@
                                     {% endif %}
                                     <span class="designer-product-copy">
                                         <strong>{{ producto.nombre }}</strong>
-                                        <small class="designer-product-meta">{{ producto.categoria.nombre|default:"Detalle" }} &middot; Modelo desde {{ producto.precio|cop }} COP</small>
+                                        <small class="designer-product-meta">{{ producto.categoria.nombre|default:"Detalle" }} &middot; desde {{ producto.precio|cop }} COP</small>
                                     </span>
                                     <span
                                         class="designer-match-score"
@@ -188,13 +214,21 @@
                 </a>
                 <a href="{% url 'catalogo' %}#catalogo" class="btn-secondary" data-designer-catalog>Ver modelos parecidos</a>
             </div>
+            <a href="{% url 'catalogo' %}#catalogo" class="designer-preview-detail-link" data-designer-detail-link hidden>Ver ficha de este modelo</a>
             <p class="designer-note">
-                La vista previa es una referencia de composición. En WhatsApp confirmamos disponibilidad,
-                colores, mensaje personalizado y valor final antes de preparar el pedido.
+                Confirmamos disponibilidad, colores, mensaje y valor final por WhatsApp antes de elaborar.
             </p>
         </aside>
     </section>
+
+    <div class="designer-mobile-bar" role="region" aria-label="Resumen rápido de tu idea">
+        <div class="designer-mobile-bar-copy">
+            <strong data-designer-mobile-title>Detalle personalizado</strong>
+            <span data-designer-mobile-meta>Listo para cotizar por WhatsApp</span>
+        </div>
+        <a href="{{ whatsapp_assistance_url }}" class="btn" target="_blank" rel="noopener noreferrer" data-designer-whatsapp>Cotizar</a>
+    </div>
 </div>
 
-<script src="{% static 'productos/js/designer.js' %}" defer></script>
+<script src="{% static 'productos/js/designer.js' %}?v=vfx6" defer></script>
 {% endblock %}

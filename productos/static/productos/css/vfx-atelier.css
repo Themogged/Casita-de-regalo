@@ -143,19 +143,31 @@
         z-index: 2;
     }
 
-    /* Ultra-sleek compact desktop hero (keeps featured products visible above fold!) */
+    /* Ultra-sleek horizontal banner on desktop (featured gifts shine above the fold) */
     @media (min-width: 768px) {
+        .page-shell {
+            padding-top: 12px !important;
+        }
+
         .desktop-store-intro[hidden] {
-            max-width: 1080px;
-            margin: 2px auto 10px !important;
-            padding: 12px 24px 13px !important;
-            gap: 3px !important;
+            display: grid !important;
+            grid-template-columns: minmax(0, 1fr) auto;
+            grid-template-rows: auto auto auto;
+            column-gap: 24px;
+            row-gap: 2px;
+            align-items: center;
+            text-align: left !important;
+            max-width: 1280px;
+            margin: 0 auto 14px !important;
+            padding: 13px 22px !important;
             border-radius: 18px !important;
         }
 
         .desktop-store-intro[hidden] .section-kicker {
-            padding: 2px 10px !important;
-            font-size: 10.5px !important;
+            grid-column: 1;
+            justify-self: start;
+            padding: 2px 9px !important;
+            font-size: 10px !important;
             margin: 0 !important;
             background: rgba(255, 255, 255, 0.85) !important;
             border: 1px solid rgba(255, 255, 255, 0.95) !important;
@@ -164,16 +176,18 @@
         }
 
         .desktop-store-intro[hidden] h1#atelier-title {
+            grid-column: 1;
             margin: 0 !important;
-            font-size: clamp(25px, 2.5vw, 31px) !important;
-            line-height: 1.05 !important;
-            filter: drop-shadow(0 2px 10px rgba(215, 38, 109, 0.12));
+            font-size: clamp(24px, 2.2vw, 29px) !important;
+            line-height: 1.08 !important;
+            filter: drop-shadow(0 2px 8px rgba(215, 38, 109, 0.12));
         }
 
         .desktop-store-intro[hidden] .atelier-intro-sentiment {
+            grid-column: 1;
             max-width: none !important;
             margin: 0 !important;
-            font-size: 13.5px !important;
+            font-size: 13px !important;
             line-height: 1.25 !important;
         }
 
@@ -187,20 +201,23 @@
         }
 
         .desktop-store-intro[hidden] > p:not(.atelier-intro-sentiment) {
-            margin: 0 0 4px !important;
-            font-size: 12.5px !important;
-            line-height: 1.3 !important;
+            display: none !important;
         }
 
         .desktop-store-intro[hidden] .atelier-intro-actions {
-            margin-top: 2px !important;
+            grid-column: 2;
+            grid-row: 1 / span 3;
+            align-self: center;
+            margin: 0 !important;
             gap: 8px !important;
+            flex-wrap: nowrap !important;
         }
 
         .desktop-store-intro[hidden] .atelier-intro-actions :is(.btn, .btn-secondary) {
-            min-height: 34px !important;
-            padding: 6px 16px !important;
+            min-height: 38px !important;
+            padding: 8px 16px !important;
             font-size: 12.5px !important;
+            white-space: nowrap !important;
             border-radius: 999px !important;
         }
     }
@@ -639,5 +656,220 @@
                     0 0 0 7px rgba(215, 38, 109, 0);
             }
         }
+    }
+}
+
+/* ==========================================================================
+   Intuitive Gift Designer Refinement (compact + guided + mobile sticky bar)
+   ========================================================================== */
+.designer-hero {
+    padding: 16px 22px !important;
+    margin-bottom: 14px !important;
+    gap: 16px !important;
+    align-items: center !important;
+    border-radius: 20px !important;
+    border: 1px solid rgba(244, 206, 224, 0.82) !important;
+    background:
+        radial-gradient(460px circle at 10% 0%, rgba(255, 206, 228, 0.45), transparent 56%),
+        radial-gradient(420px circle at 92% 30%, rgba(250, 221, 146, 0.3), transparent 54%),
+        linear-gradient(145deg, #fffcfd 0%, #fff3f8 100%) !important;
+    box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.94),
+        0 14px 32px -20px rgba(180, 35, 94, 0.22) !important;
+}
+
+.designer-hero h1 {
+    font-size: clamp(24px, 2.4vw, 32px) !important;
+    margin: 4px 0 4px !important;
+    line-height: 1.1 !important;
+}
+
+.designer-hero p {
+    margin: 0 !important;
+    font-size: 13.5px !important;
+    line-height: 1.45 !important;
+}
+
+.designer-hero-panel {
+    padding: 12px 16px !important;
+    border-radius: 14px !important;
+}
+
+.designer-hero-list {
+    margin: 6px 0 0 !important;
+    gap: 4px !important;
+    font-size: 12.5px !important;
+}
+
+.designer-quickstart {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin: 0 0 14px;
+    padding: 10px 14px;
+    border-radius: 16px;
+    border: 1px solid rgba(240, 206, 221, 0.8);
+    background: rgba(255, 251, 253, 0.92);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.designer-quickstart-label {
+    font-size: 12px;
+    font-weight: 700;
+    color: #7c244a;
+    margin-right: 4px;
+}
+
+.designer-preset-btn {
+    appearance: none;
+    cursor: pointer;
+    border: 1px solid rgba(226, 174, 198, 0.85);
+    background: #ffffff;
+    color: #4f1d33;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 12px;
+    font-weight: 600;
+    transition: transform 160ms ease, background-color 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.designer-preset-btn:hover {
+    border-color: #d7266d;
+    background: #fff2f8;
+    box-shadow: 0 4px 12px -6px rgba(215, 38, 109, 0.35);
+}
+
+.designer-preset-btn.is-active {
+    background: #d7266d;
+    border-color: #d7266d;
+    color: #ffffff;
+}
+
+.designer-preset-btn.is-ghost {
+    margin-left: auto;
+    border-style: dashed;
+    background: transparent;
+    color: #841244;
+}
+
+.designer-color-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+}
+
+.designer-color-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: #841244;
+    padding: 3px 10px;
+    border-radius: 999px;
+    background: #fff2f8;
+    border: 1px solid rgba(235, 190, 210, 0.7);
+}
+
+.designer-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+}
+
+.designer-section-hint {
+    font-size: 11.5px;
+    color: #7c5667;
+    font-weight: 500;
+}
+
+.designer-preview-detail-link {
+    font-size: 12px;
+    font-weight: 600;
+    color: #b4235e;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-align: center;
+    display: block;
+    margin-top: 6px;
+}
+
+.designer-section {
+    padding: 12px 0 !important;
+}
+
+.designer-mobile-bar {
+    display: none;
+}
+
+@media (min-width: 960px) {
+    .designer-form-compact-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 10px 22px;
+    }
+}
+
+@media (max-width: 767px) {
+    .designer-hero {
+        padding: 14px 14px !important;
+    }
+
+    .designer-hero-panel {
+        display: none !important;
+    }
+
+    .designer-preset-btn.is-ghost {
+        margin-left: 0;
+    }
+
+    .designer-page {
+        padding-bottom: 84px;
+    }
+
+    .designer-mobile-bar {
+        position: fixed;
+        left: 10px;
+        right: 10px;
+        bottom: 10px;
+        z-index: 60;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 16px;
+        border: 1px solid rgba(235, 189, 210, 0.9);
+        background: rgba(255, 250, 253, 0.94);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        box-shadow: 0 14px 32px -12px rgba(132, 18, 68, 0.34);
+    }
+
+    .designer-mobile-bar-copy {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .designer-mobile-bar-copy strong {
+        display: block;
+        font-size: 12.5px;
+        color: #3b1728;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .designer-mobile-bar-copy span {
+        display: block;
+        font-size: 11px;
+        color: #7c5667;
+    }
+
+    .designer-mobile-bar .btn {
+        min-height: 38px !important;
+        padding: 8px 14px !important;
+        font-size: 12px !important;
+        white-space: nowrap;
     }
 }
