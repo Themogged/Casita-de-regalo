@@ -129,35 +129,59 @@
         z-index: 1;
     }
 
-    /* Compact proportions on desktop — refined, zero bloated empty space */
+    /* Ultra-sleek compact banner proportions on desktop (shows gifts above the fold) */
     @media (min-width: 768px) {
         .desktop-store-intro[hidden] {
-            max-width: 1180px;
-            margin: 8px auto 16px !important;
-            padding: 24px 28px 22px !important;
-            border-radius: 24px !important;
+            max-width: 1120px;
+            margin: 4px auto 12px !important;
+            padding: 16px 26px 16px !important;
+            gap: 4px !important;
+            border-radius: 20px !important;
         }
 
         .desktop-store-intro[hidden] .section-kicker {
-            margin-bottom: 6px !important;
+            padding: 3px 11px !important;
+            font-size: 11px !important;
+            margin: 0 !important;
         }
 
         .desktop-store-intro[hidden] h1#atelier-title {
-            margin: 2px 0 6px !important;
-            line-height: 1.08 !important;
+            margin: 0 !important;
+            font-size: clamp(28px, 3vw, 35px) !important;
+            line-height: 1.06 !important;
         }
 
         .desktop-store-intro[hidden] .atelier-intro-sentiment {
-            margin: 0 0 6px !important;
+            max-width: none !important;
+            margin: 0 !important;
+            font-size: 14px !important;
+            line-height: 1.3 !important;
+        }
+
+        .desktop-store-intro[hidden] .atelier-intro-sentiment span,
+        .desktop-store-intro[hidden] .atelier-intro-sentiment em {
+            display: inline !important;
+        }
+
+        .desktop-store-intro[hidden] .atelier-intro-sentiment em::before {
+            content: " ";
         }
 
         .desktop-store-intro[hidden] > p:not(.atelier-intro-sentiment) {
-            margin: 0 0 14px !important;
+            margin: 0 0 6px !important;
+            font-size: 13px !important;
+            line-height: 1.35 !important;
         }
 
         .desktop-store-intro[hidden] .atelier-intro-actions {
             margin-top: 0 !important;
             gap: 10px !important;
+        }
+
+        .desktop-store-intro[hidden] .atelier-intro-actions :is(.btn, .btn-secondary) {
+            min-height: 38px !important;
+            padding: 8px 18px !important;
+            font-size: 13px !important;
         }
     }
 
@@ -517,10 +541,20 @@
         }
 
         .home-hero.hero-card {
-            border-radius: 22px !important;
+            padding: 16px 14px !important;
+            border-radius: 18px !important;
             box-shadow:
-                0 14px 34px -18px rgba(180, 35, 94, 0.22),
+                0 14px 30px -18px rgba(180, 35, 94, 0.22),
                 0 0 0 1px rgba(255, 255, 255, 0.72) inset !important;
+        }
+
+        .home-hero .hero-copy {
+            gap: 8px !important;
+        }
+
+        .home-hero .hero-title {
+            margin: 2px 0 !important;
+            line-height: 1.08 !important;
         }
 
         .home-hero.hero-card::before {
