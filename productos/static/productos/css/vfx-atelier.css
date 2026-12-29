@@ -1,6 +1,6 @@
 /* ==========================================================================
-   VFX Atelier v2 — Casita de Regalos
-   Unmistakable soft-rose editorial luxury motion (GPU-only, CSP strict)
+   VFX Atelier v3 — Casita de Regalos
+   Compact soft-rose editorial luxury VFX — Desktop + Mobile (GPU-only)
    ========================================================================== */
 
 @media (prefers-reduced-motion: no-preference) {
@@ -10,11 +10,11 @@
     }
 
     ::view-transition-old(root) {
-        animation: vfxPageOut 200ms cubic-bezier(0.4, 0, 1, 1) both;
+        animation: vfxPageOut 190ms cubic-bezier(0.4, 0, 1, 1) both;
     }
 
     ::view-transition-new(root) {
-        animation: vfxPageIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: vfxPageIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     @keyframes vfxPageOut {
@@ -25,6 +25,12 @@
     @keyframes vfxPageIn {
         from { opacity: 0; transform: translateY(10px); }
         to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Prevent horizontal scrollbar from ambient glows/transforms */
+    html,
+    body {
+        overflow-x: clip;
     }
 
     /* ----------------------------------------------------------------------
@@ -48,55 +54,55 @@
        2. Frosted Editorial Header & Category Strip
        ---------------------------------------------------------------------- */
     .site-header {
-        background: rgba(255, 250, 252, 0.78) !important;
+        background: rgba(255, 250, 252, 0.8) !important;
         backdrop-filter: blur(18px) saturate(145%);
         -webkit-backdrop-filter: blur(18px) saturate(145%);
         border-bottom: 1px solid rgba(235, 189, 210, 0.55) !important;
-        box-shadow: 0 10px 32px rgba(132, 18, 68, 0.065) !important;
+        box-shadow: 0 8px 26px rgba(132, 18, 68, 0.06) !important;
     }
 
     .category-strip {
-        background: rgba(255, 251, 253, 0.76) !important;
+        background: rgba(255, 251, 253, 0.78) !important;
         backdrop-filter: blur(14px) saturate(135%);
         -webkit-backdrop-filter: blur(14px) saturate(135%);
     }
 
     /* ----------------------------------------------------------------------
-       3. Desktop Hero Aurora Stage (.desktop-store-intro[hidden])
+       3. Shared Aurora Hero Stage (Compact Desktop + Mobile)
        ---------------------------------------------------------------------- */
-    .desktop-store-intro[hidden] {
+    .desktop-store-intro[hidden],
+    .home-hero.hero-card {
         position: relative !important;
         overflow: hidden !important;
         isolation: isolate;
-        margin: 12px auto 26px !important;
-        padding: 46px 32px 44px !important;
-        border-radius: 30px !important;
         border: 1px solid rgba(240, 198, 217, 0.78) !important;
         background:
-            radial-gradient(640px circle at 14% 18%, rgba(249, 168, 199, 0.52), transparent 58%),
-            radial-gradient(560px circle at 86% 24%, rgba(244, 199, 106, 0.34), transparent 55%),
-            radial-gradient(540px circle at 54% 96%, rgba(196, 181, 253, 0.32), transparent 58%),
+            radial-gradient(560px circle at 14% 16%, rgba(249, 168, 199, 0.48), transparent 58%),
+            radial-gradient(480px circle at 86% 24%, rgba(244, 199, 106, 0.3), transparent 55%),
+            radial-gradient(480px circle at 54% 96%, rgba(196, 181, 253, 0.28), transparent 58%),
             linear-gradient(145deg, rgba(255, 250, 253, 0.96), rgba(255, 240, 247, 0.92)) !important;
         box-shadow:
-            0 28px 65px -26px rgba(180, 35, 94, 0.24),
+            0 20px 46px -22px rgba(180, 35, 94, 0.22),
             0 0 0 1px rgba(255, 255, 255, 0.8) inset !important;
     }
 
-    .desktop-store-intro[hidden]::before {
+    .desktop-store-intro[hidden]::before,
+    .home-hero.hero-card::before {
         content: "";
         position: absolute;
         inset: -35%;
         z-index: -1;
         pointer-events: none;
         background:
-            radial-gradient(circle at 30% 40%, rgba(255, 200, 224, 0.65), transparent 36%),
-            radial-gradient(circle at 72% 35%, rgba(247, 213, 116, 0.45), transparent 34%),
-            radial-gradient(circle at 55% 75%, rgba(215, 38, 109, 0.16), transparent 40%);
+            radial-gradient(circle at 30% 40%, rgba(255, 200, 224, 0.62), transparent 36%),
+            radial-gradient(circle at 72% 35%, rgba(247, 213, 116, 0.42), transparent 34%),
+            radial-gradient(circle at 55% 75%, rgba(215, 38, 109, 0.14), transparent 40%);
         animation: vfxAuroraDrift 11s ease-in-out infinite alternate;
-        filter: blur(26px);
+        filter: blur(24px);
     }
 
-    .desktop-store-intro[hidden]::after {
+    .desktop-store-intro[hidden]::after,
+    .home-hero.hero-card::after {
         content: "";
         position: absolute;
         top: -25%;
@@ -109,34 +115,68 @@
             106deg,
             transparent 0%,
             rgba(255, 255, 255, 0.08) 38%,
-            rgba(255, 255, 255, 0.56) 50%,
-            rgba(244, 199, 106, 0.22) 58%,
+            rgba(255, 255, 255, 0.52) 50%,
+            rgba(244, 199, 106, 0.2) 58%,
             transparent 100%
         );
         transform: rotate(14deg);
         animation: vfxHeroSheen 7.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
     }
 
-    .desktop-store-intro[hidden] > * {
+    .desktop-store-intro[hidden] > *,
+    .home-hero.hero-card > * {
         position: relative;
         z-index: 1;
     }
 
+    /* Compact proportions on desktop — refined, zero bloated empty space */
+    @media (min-width: 768px) {
+        .desktop-store-intro[hidden] {
+            max-width: 1180px;
+            margin: 8px auto 16px !important;
+            padding: 24px 28px 22px !important;
+            border-radius: 24px !important;
+        }
+
+        .desktop-store-intro[hidden] .section-kicker {
+            margin-bottom: 6px !important;
+        }
+
+        .desktop-store-intro[hidden] h1#atelier-title {
+            margin: 2px 0 6px !important;
+            line-height: 1.08 !important;
+        }
+
+        .desktop-store-intro[hidden] .atelier-intro-sentiment {
+            margin: 0 0 6px !important;
+        }
+
+        .desktop-store-intro[hidden] > p:not(.atelier-intro-sentiment) {
+            margin: 0 0 14px !important;
+        }
+
+        .desktop-store-intro[hidden] .atelier-intro-actions {
+            margin-top: 0 !important;
+            gap: 10px !important;
+        }
+    }
+
     @keyframes vfxAuroraDrift {
         0% { transform: translate(-4%, -2%) scale(1) rotate(0deg); }
-        50% { transform: translate(4%, 3%) scale(1.06) rotate(4deg); }
-        100% { transform: translate(-2%, 4%) scale(1.03) rotate(-3deg); }
+        50% { transform: translate(4%, 3%) scale(1.05) rotate(4deg); }
+        100% { transform: translate(-2%, 4%) scale(1.02) rotate(-3deg); }
     }
 
     @keyframes vfxHeroSheen {
         0%, 15% { transform: translateX(0) rotate(14deg); opacity: 0; }
-        28% { opacity: 0.9; }
+        28% { opacity: 0.85; }
         55% { transform: translateX(520%) rotate(14deg); opacity: 0; }
         100% { transform: translateX(520%) rotate(14deg); opacity: 0; }
     }
 
-    /* Metallic champagne-rose shimmer on hero display title */
-    .desktop-store-intro h1#atelier-title {
+    /* Metallic champagne-rose shimmer on hero display titles (desktop + mobile) */
+    .desktop-store-intro h1#atelier-title,
+    .home-hero .hero-title {
         background: linear-gradient(
             105deg,
             #5a1533 0%,
@@ -150,7 +190,7 @@
         -webkit-background-clip: text;
         background-clip: text;
         color: transparent !important;
-        animation: vfxTitleShimmer 6.5s ease-in-out infinite, vfxCopyRise 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: vfxTitleShimmer 6.5s ease-in-out infinite, vfxCopyRise 700ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     @keyframes vfxTitleShimmer {
@@ -161,26 +201,31 @@
     .desktop-store-intro > .section-kicker,
     .desktop-store-intro > .atelier-intro-sentiment,
     .desktop-store-intro > p,
-    .desktop-store-intro > .atelier-intro-actions {
-        animation: vfxCopyRise 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    .desktop-store-intro > .atelier-intro-actions,
+    .home-hero .hero-copy > .section-kicker,
+    .home-hero .hero-copy > .hero-intro,
+    .home-hero .hero-copy > .hero-actions {
+        animation: vfxCopyRise 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    .desktop-store-intro > .atelier-intro-sentiment { animation-delay: 110ms; }
-    .desktop-store-intro > p:not(.atelier-intro-sentiment) { animation-delay: 170ms; }
-    .desktop-store-intro > .atelier-intro-actions { animation-delay: 230ms; }
+    .desktop-store-intro > .atelier-intro-sentiment,
+    .home-hero .hero-copy > .hero-intro { animation-delay: 90ms; }
+    .desktop-store-intro > p:not(.atelier-intro-sentiment) { animation-delay: 140ms; }
+    .desktop-store-intro > .atelier-intro-actions,
+    .home-hero .hero-copy > .hero-actions { animation-delay: 190ms; }
 
-    /* Mobile hero curtain reveal (does not delay video playback) */
+    /* Mobile hero video curtain reveal (autoplay untouched) */
     .hero-process-panel {
-        animation: vfxHeroCurtain 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: vfxHeroCurtain 900ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     @keyframes vfxHeroCurtain {
-        from { clip-path: inset(0 0 0 10% round 28px); opacity: 0.6; }
-        to { clip-path: inset(0 0 0 0 round 28px); opacity: 1; }
+        from { clip-path: inset(0 0 0 10% round 24px); opacity: 0.65; }
+        to { clip-path: inset(0 0 0 0 round 24px); opacity: 1; }
     }
 
     @keyframes vfxCopyRise {
-        from { opacity: 0.01; transform: translateY(16px); }
+        from { opacity: 0.01; transform: translateY(12px); }
         to { opacity: 1; transform: translateY(0); }
     }
 
@@ -189,10 +234,10 @@
        ---------------------------------------------------------------------- */
     .vfx-will-reveal {
         opacity: 0;
-        transform: translateY(24px) scale(0.975);
+        transform: translateY(20px) scale(0.98);
         transition:
-            opacity 640ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms),
-            transform 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms);
+            opacity 580ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms),
+            transform 640ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms);
     }
 
     .vfx-will-reveal.is-vfx-visible {
@@ -201,8 +246,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       5. Product Cards & Designer Preview — Unmistakable Luxury 3D VFX
-          (uses .page-shell selector to beat desktop-atelier.css specificity)
+       5. Product Cards & Designer Preview — Desktop 3D + Mobile Tap Silk
        ---------------------------------------------------------------------- */
     .page-shell .product-card,
     .designer-preview-frame {
@@ -214,9 +258,9 @@
         overflow: hidden !important;
         isolation: isolate;
         transition:
-            transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
-            box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
-            border-color 280ms ease !important;
+            transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 320ms cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 260ms ease !important;
     }
 
     .page-shell .product-card::before,
@@ -226,9 +270,9 @@
         inset: 0;
         pointer-events: none;
         background: radial-gradient(
-            360px circle at var(--vfx-spot-x) var(--vfx-spot-y),
-            rgba(249, 168, 199, 0.34),
-            rgba(244, 199, 106, 0.16) 36%,
+            340px circle at var(--vfx-spot-x) var(--vfx-spot-y),
+            rgba(249, 168, 199, 0.32),
+            rgba(244, 199, 106, 0.14) 36%,
             transparent 66%
         );
         opacity: 0;
@@ -249,8 +293,8 @@
             108deg,
             transparent 0%,
             rgba(255, 255, 255, 0.08) 32%,
-            rgba(255, 255, 255, 0.62) 50%,
-            rgba(244, 199, 106, 0.28) 58%,
+            rgba(255, 255, 255, 0.6) 50%,
+            rgba(244, 199, 106, 0.26) 58%,
             rgba(255, 255, 255, 0.06) 68%,
             transparent 100%
         );
@@ -264,14 +308,14 @@
         .designer-preview-frame:hover {
             border-color: rgba(215, 38, 109, 0.38) !important;
             box-shadow:
-                0 24px 52px -18px rgba(180, 35, 94, 0.3),
-                0 8px 20px -10px rgba(244, 199, 106, 0.32),
-                0 0 0 1px rgba(244, 199, 106, 0.42) !important;
+                0 22px 48px -18px rgba(180, 35, 94, 0.28),
+                0 8px 18px -10px rgba(244, 199, 106, 0.3),
+                0 0 0 1px rgba(244, 199, 106, 0.4) !important;
         }
 
         .page-shell .product-card.is-vfx-tilting,
         .designer-preview-frame.is-vfx-tilting {
-            transform: perspective(950px) rotateX(var(--vfx-tilt-x)) rotateY(var(--vfx-tilt-y)) translateY(-6px) !important;
+            transform: perspective(950px) rotateX(var(--vfx-tilt-x)) rotateY(var(--vfx-tilt-y)) translateY(-5px) !important;
             transition: transform 70ms linear, box-shadow 260ms ease, border-color 240ms ease !important;
         }
 
@@ -281,30 +325,43 @@
         }
 
         .page-shell .product-card:hover::after {
-            animation: vfxSpecularSweep 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+            animation: vfxSpecularSweep 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
 
         .page-shell .product-card .product-media img {
-            transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+            transition: transform 500ms cubic-bezier(0.22, 1, 0.36, 1) !important;
         }
 
         .page-shell .product-card:hover .product-media img {
-            transform: scale(1.06) !important;
+            transform: scale(1.055) !important;
+        }
+    }
+
+    /* Mobile tactile tap silk feedback on cards */
+    @media (hover: none) {
+        .page-shell .product-card:active {
+            transform: scale(0.982) !important;
+            border-color: rgba(215, 38, 109, 0.34) !important;
+            box-shadow: 0 14px 30px -14px rgba(180, 35, 94, 0.28) !important;
+        }
+
+        .page-shell .product-card:active::after {
+            animation: vfxSpecularSweep 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
         }
     }
 
     /* Designer morph pulse */
     .designer-preview-frame.is-vfx-morphing::after {
         opacity: 1;
-        animation: vfxSpecularSweep 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: vfxSpecularSweep 840ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     .designer-preview-frame.is-vfx-morphing [data-designer-preview-image] img {
-        animation: vfxGiftMorph 540ms cubic-bezier(0.22, 1, 0.36, 1);
+        animation: vfxGiftMorph 520ms cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     .designer-preview-frame {
-        box-shadow: 0 26px 60px -22px color-mix(in srgb, var(--designer-color, #f9a8c7) 75%, transparent) !important;
+        box-shadow: 0 22px 52px -22px color-mix(in srgb, var(--designer-color, #f9a8c7) 75%, transparent) !important;
     }
 
     @keyframes vfxGiftMorph {
@@ -321,13 +378,13 @@
 
     /* Process video card luxury hover frame (autoplay untouched) */
     .process-video-item {
-        transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease !important;
+        transition: transform 300ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 340ms ease !important;
     }
 
     @media (hover: hover) and (pointer: fine) {
         .process-video-item:hover {
-            transform: translateY(-5px) !important;
-            box-shadow: 0 20px 44px -18px rgba(180, 35, 94, 0.28) !important;
+            transform: translateY(-4px) !important;
+            box-shadow: 0 18px 40px -18px rgba(180, 35, 94, 0.26) !important;
         }
     }
 
@@ -339,8 +396,8 @@
         position: relative;
         overflow: hidden;
         transition:
-            transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-            box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+            transform 170ms cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     .btn::after,
@@ -380,33 +437,33 @@
 
     /* Cart counter spring bounce */
     .cart-count.is-vfx-pop {
-        animation: vfxCartPop 540ms cubic-bezier(0.34, 1.56, 0.64, 1) !important;
+        animation: vfxCartPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1) !important;
     }
 
     @keyframes vfxCartPop {
         0% { transform: scale(1); }
-        32% { transform: scale(1.52); }
-        68% { transform: scale(0.9); }
+        32% { transform: scale(1.48); }
+        68% { transform: scale(0.92); }
         100% { transform: scale(1); }
     }
 
     /* Click ripple ring */
     .vfx-ripple-ring {
         position: fixed;
-        width: 18px;
-        height: 18px;
+        width: 16px;
+        height: 16px;
         border-radius: 999px;
         border: 2px solid #f4c76a;
-        box-shadow: 0 0 18px rgba(215, 38, 109, 0.55);
+        box-shadow: 0 0 16px rgba(215, 38, 109, 0.5);
         pointer-events: none;
         z-index: 9989;
         transform: translate(-50%, -50%) scale(0.6);
-        animation: vfxRippleOut 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        animation: vfxRippleOut 650ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
     @keyframes vfxRippleOut {
         0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.6); }
-        100% { opacity: 0; transform: translate(-50%, -50%) scale(5.4); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(4.8); }
     }
 
     /* Ambient Hero Particle Canvas + Burst Canvas */
@@ -443,13 +500,48 @@
     @keyframes vfxCoraAura {
         0%, 100% {
             box-shadow:
-                0 12px 28px rgba(132, 18, 68, 0.24),
-                0 0 0 0 rgba(215, 38, 109, 0.38);
+                0 12px 26px rgba(132, 18, 68, 0.22),
+                0 0 0 0 rgba(215, 38, 109, 0.34);
         }
         50% {
             box-shadow:
-                0 18px 36px rgba(132, 18, 68, 0.32),
-                0 0 0 12px rgba(215, 38, 109, 0);
+                0 16px 32px rgba(132, 18, 68, 0.28),
+                0 0 0 10px rgba(215, 38, 109, 0);
+        }
+    }
+
+    /* Mobile refinements */
+    @media (max-width: 767px) {
+        .vfx-scroll-progress {
+            height: 2.5px;
+        }
+
+        .home-hero.hero-card {
+            border-radius: 22px !important;
+            box-shadow:
+                0 14px 34px -18px rgba(180, 35, 94, 0.22),
+                0 0 0 1px rgba(255, 255, 255, 0.72) inset !important;
+        }
+
+        .home-hero.hero-card::before {
+            filter: blur(18px);
+        }
+
+        .assistant-toggle[aria-expanded="false"] {
+            animation: vfxCoraAuraMobile 3s ease-in-out infinite !important;
+        }
+
+        @keyframes vfxCoraAuraMobile {
+            0%, 100% {
+                box-shadow:
+                    0 8px 20px rgba(132, 18, 68, 0.2),
+                    0 0 0 0 rgba(215, 38, 109, 0.28);
+            }
+            50% {
+                box-shadow:
+                    0 10px 24px rgba(132, 18, 68, 0.24),
+                    0 0 0 7px rgba(215, 38, 109, 0);
+            }
         }
     }
 }

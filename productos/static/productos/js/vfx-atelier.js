@@ -41,13 +41,23 @@
     }
 
     /* ----------------------------------------------------------------------
-       2. Ambient Floating Petals & Gold Dust on Desktop Hero Stage
+       2. Ambient Floating Petals & Gold Dust on Active Hero (Desktop + Mobile)
           (automatically pauses when hero scrolls out of view!)
        ---------------------------------------------------------------------- */
     function initHeroAmbient() {
         if (isConstrained) return;
-        const hero = document.querySelector(".desktop-store-intro");
-        if (!hero || getComputedStyle(hero).display === "none") return;
+        const desktopHero = document.querySelector(".desktop-store-intro");
+        const mobileHero = document.querySelector(".home-hero.hero-card");
+        const hero =
+            desktopHero && getComputedStyle(desktopHero).display !== "none"
+                ? desktopHero
+                : mobileHero && getComputedStyle(mobileHero).display !== "none"
+                  ? mobileHero
+                  : null;
+        if (!hero) return;
+
+        const isMobile = window.matchMedia("(max-width: 767px)").matches;
+        const moteCount = isMobile ? 10 : 14;
 
         const heroCanvas = document.createElement("canvas");
         heroCanvas.className = "vfx-hero-canvas";
@@ -75,18 +85,18 @@
 
         const seed = () => {
             motes.length = 0;
-            for (let i = 0; i < 18; i += 1) {
+            for (let i = 0; i < moteCount; i += 1) {
                 const isSpark = i % 3 === 0;
                 motes.push({
-                    x: Math.random() * Math.max(width, 600),
-                    y: Math.random() * Math.max(height, 260),
-                    vx: (Math.random() - 0.5) * 0.28,
-                    vy: -0.18 - Math.random() * 0.34,
-                    size: isSpark ? 3.5 + Math.random() * 3.5 : 5 + Math.random() * 5,
+                    x: Math.random() * Math.max(width, 320),
+                    y: Math.random() * Math.max(height, 180),
+                    vx: (Math.random() - 0.5) * 0.25,
+                    vy: -0.16 - Math.random() * 0.3,
+                    size: isSpark ? 3 + Math.random() * 3 : 4.2 + Math.random() * 4.2,
                     rot: Math.random() * Math.PI * 2,
                     vRot: (Math.random() - 0.5) * 0.025,
                     phase: Math.random() * Math.PI * 2,
-                    alpha: 0.32 + Math.random() * 0.42,
+                    alpha: (isMobile ? 0.26 : 0.3) + Math.random() * 0.38,
                     color: colors[i % colors.length],
                     isSpark,
                 });
@@ -205,7 +215,9 @@
         if (isConstrained) return;
         ensureCanvas();
         spawnRipple(originX, originY);
-        const count = mode === "checkout" ? 34 : 26;
+        const isMobile = window.matchMedia("(max-width: 767px)").matches;
+        const count =
+            mode === "checkout" ? (isMobile ? 22 : 34) : isMobile ? 16 : 26;
         const palette = mode === "checkout" ? GOLD_COLORS : PETAL_COLORS;
 
         for (let i = 0; i < count; i += 1) {
