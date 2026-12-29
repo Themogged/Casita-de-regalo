@@ -10,11 +10,12 @@ def assistant_account_context(request):
         "assistant_memory_active": False,
         "assistant_memory_count": 0,
     }
-    if not request.user.is_authenticated:
+    user = getattr(request, "user", None)
+    if not (user and user.is_authenticated):
         return context
     try:
         profile = (
-            AssistantProfile.objects.filter(user_id=request.user.pk)
+            AssistantProfile.objects.filter(user_id=user.pk)
             .annotate(memory_count=Count("user__assistant_memories"))
             .only("memory_enabled", "memory_paused_until")
             .first()

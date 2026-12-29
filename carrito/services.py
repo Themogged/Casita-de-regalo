@@ -180,23 +180,28 @@ def mirror_cart_to_session(request, cart, *, items=None):
 
 
 def cart_units_for_request(request):
-    raw_legacy = request.session.get(LEGACY_CART_SESSION_KEY)
+    session = getattr(request, "session", None)
+    if session is None:
+        return 0
+    user = getattr(request, "user", None)
+    is_authenticated = bool(user and user.is_authenticated)
+    raw_legacy = session.get(LEGACY_CART_SESSION_KEY)
     legacy = normalize_cart_mapping(raw_legacy)
 
     # Every cart mutation mirrors anonymous quantities into the session. Using
     # that mirror keeps the header counter exact without two database queries
     # on every public page. Sessions created before the persistent-cart rollout
     # still fall through to the database once and retain backwards compatibility.
-    if not request.user.is_authenticated and isinstance(raw_legacy, Mapping):
+    if not is_authenticated and isinstance(raw_legacy, Mapping):
         return sum(legacy.values())
 
-    if request.user.is_authenticated:
-        cart = Carrito.objects.filter(usuario=request.user).only("pk").first()
+    if is_authenticated:
+        cart = Carrito.objects.filter(usuario=user).only("pk").first()
         if cart:
             return cart.items.aggregate(total=Sum("cantidad"))["total"] or 0
         return sum(legacy.values())
 
-    stored_cart_id = request.session.get(PERSISTENT_CART_SESSION_KEY)
+    stored_cart_id = session.get(PERSISTENT_CART_SESSION_KEY)
     cart = None
     if stored_cart_id:
         cart = (
@@ -205,9 +210,9 @@ def cart_units_for_request(request):
             .first()
         )
 
-    if cart is None and request.session.session_key:
+    if cart is None and session.session_key:
         cart = (
-            Carrito.objects.filter(session_key=request.session.session_key, usuario__isnull=True)
+            Carrito.objects.filter(session_key=session.session_key, usuario__isnull=True)
             .only("pk")
             .first()
         )

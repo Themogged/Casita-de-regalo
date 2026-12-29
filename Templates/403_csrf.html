@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Sesi&oacute;n vencida | Casita de Regalos{% endblock %}
+{% block meta_description %}Tu sesi&oacute;n de seguridad venci&oacute;. Recarga la p&aacute;gina e intenta de nuevo.{% endblock %}
+{% block body_class %}error-page{% endblock %}
+
+{% block content %}
+<section class="page-card error-state" aria-labelledby="error-title">
+    <span class="section-kicker">Seguridad</span>
+    <h1 id="error-title">Tu formulario venci&oacute;</h1>
+    <p>Por tu seguridad, recarga la p&aacute;gina antes de volver a enviar el formulario. Tus cookies deben estar habilitadas.</p>
+    <div class="error-state__actions">
+        <a href="{% url 'inicio' %}" class="btn-secondary">Volver al inicio</a>
+        <a href="{{ request.path }}" class="btn">Recargar p&aacute;gina</a>
+    </div>
+</section>
+{% endblock %}

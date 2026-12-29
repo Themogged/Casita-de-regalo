@@ -381,7 +381,9 @@ class PedidoAdmin(admin.ModelAdmin):
         return response
 
     def _build_excel_response(self, queryset, prefix):
-        queryset = queryset.prefetch_related("items")
+        max_rows = getattr(settings, "MAX_EXPORT_ROWS", 5000)
+        limited_ids = list(queryset.values_list("pk", flat=True)[:max_rows])
+        queryset = self.model.objects.filter(pk__in=limited_ids).order_by("-fecha").prefetch_related("items")
         resumen = self._build_resumen(queryset)
         rows = pedidos_to_rows(queryset)
         product_rows = pedidos_to_product_rows(queryset)
@@ -426,7 +428,9 @@ class PedidoAdmin(admin.ModelAdmin):
         return response
 
     def _build_pdf_response(self, queryset, prefix):
-        queryset = queryset.prefetch_related("items")
+        max_rows = getattr(settings, "MAX_EXPORT_ROWS", 5000)
+        limited_ids = list(queryset.values_list("pk", flat=True)[:max_rows])
+        queryset = self.model.objects.filter(pk__in=limited_ids).order_by("-fecha").prefetch_related("items")
         resumen = self._build_resumen(queryset)
         lines = [
             (13, "Resumen comercial"),

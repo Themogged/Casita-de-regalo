@@ -2,21 +2,27 @@ import json
 import logging
 import os
 import re
+import time
 import unicodedata
 from urllib import error, request
 
+from django.conf import settings
 from django.core.cache import cache
 from django.db.models import Q
 from django.urls import reverse
 
 from tienda_regalos.formatting import format_cop
+from tienda_regalos.security import atomic_rate_hit
 
 from .context_processors import ASSISTANT_CATALOG_CACHE_KEY
 from .models import Categoria, Producto
 from .whatsapp import DEFAULT_ASSISTANCE_MESSAGE, PAYMENT_DATA_MESSAGE, build_whatsapp_url
 
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("storefront.assistant")
+
+ASSISTANT_CB_OPEN_KEY = "assistant:openai:circuit-open"
+ASSISTANT_CB_FAILS_KEY = "assistant:openai:failures"
 
 _UNIT_PRICE_RE = re.compile(r"(\d[\d.,]*)\s*(mil|k)\b")
 
@@ -885,22 +891,46 @@ def get_assistant_reply(
     cart_context = _serialize_cart_context(context_data["cart"])
 
     if _get_openai_api_key():
-        try:
-            ai_message = _call_openai_responses_api(
-                clean_message,
-                history or [],
-                cart_context=cart_context,
-                assistant_context=assistant_context,
-                user_page_context=user_page_context,
-            )
-            return {
-                "message": ai_message,
-                "mode": "ai",
-                "configured": True,
-                "actions": _build_fallback_actions(context_data),
-            }
-        except AssistantProviderError as exc:
-            logger.warning("El proveedor del asistente falló; se usará la respuesta local: %s", exc)
+        if cache.get(ASSISTANT_CB_OPEN_KEY):
+            logger.warning("OpenAI circuit breaker is open; serving local fallback")
+        else:
+            started = time.monotonic()
+            model_name = _get_openai_model()
+            try:
+                ai_message = _call_openai_responses_api(
+                    clean_message,
+                    history or [],
+                    cart_context=cart_context,
+                    assistant_context=assistant_context,
+                    user_page_context=user_page_context,
+                )
+                duration_ms = round((time.monotonic() - started) * 1000, 1)
+                cache.delete(ASSISTANT_CB_FAILS_KEY)
+                logger.info(
+                    "assistant_reply mode=ai model=%s duration_ms=%s",
+                    model_name,
+                    duration_ms,
+                )
+                return {
+                    "message": ai_message,
+                    "mode": "ai",
+                    "configured": True,
+                    "actions": _build_fallback_actions(context_data),
+                }
+            except AssistantProviderError as exc:
+                duration_ms = round((time.monotonic() - started) * 1000, 1)
+                threshold = getattr(settings, "ASSISTANT_CB_FAILURE_THRESHOLD", 3)
+                open_seconds = getattr(settings, "ASSISTANT_CB_OPEN_SECONDS", 60)
+                failures = atomic_rate_hit(ASSISTANT_CB_FAILS_KEY, open_seconds)
+                if failures >= threshold:
+                    cache.set(ASSISTANT_CB_OPEN_KEY, True, timeout=open_seconds)
+                logger.warning(
+                    "assistant_provider_error model=%s duration_ms=%s failures=%s err=%s",
+                    model_name,
+                    duration_ms,
+                    failures,
+                    exc,
+                )
 
     fallback_message = _personalize_fallback(
         clean_message,

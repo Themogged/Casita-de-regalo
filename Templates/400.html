@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+
+{% block title %}Solicitud inv&aacute;lida | Casita de Regalos{% endblock %}
+{% block meta_description %}No pudimos procesar tu solicitud. Vuelve al inicio de Casita de Regalos.{% endblock %}
+{% block body_class %}error-page{% endblock %}
+
+{% block content %}
+<section class="page-card error-state" aria-labelledby="error-title">
+    <span class="section-kicker">Error 400</span>
+    <h1 id="error-title">Revisa los datos enviados</h1>
+    <p>No pudimos procesar esta solicitud porque contiene informaci&oacute;n incompleta o no v&aacute;lida.</p>
+    <div class="error-state__actions">
+        <a href="{% url 'inicio' %}" class="btn-secondary">Volver al inicio</a>
+        <a href="{% url 'catalogo' %}#catalogo" class="btn">Ver cat&aacute;logo</a>
+    </div>
+</section>
+{% endblock %}

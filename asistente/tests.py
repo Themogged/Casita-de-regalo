@@ -1,4 +1,5 @@
 import json
+from django.utils import timezone
 
 from django.contrib.auth import get_user_model
 from django.test import RequestFactory, TestCase
@@ -198,3 +199,26 @@ class AssistantMemoryTests(TestCase):
         )
         self.assertFalse(form.is_valid())
         self.assertIn("content", form.errors)
+
+    def test_purge_expired_memories_elimina_solo_vencidas(self):
+        from datetime import timedelta
+        from io import StringIO
+        from django.core.management import call_command
+
+        expired = AssistantMemory.objects.create(
+            user=self.user,
+            category=AssistantMemory.Category.OTHER,
+            key="old_note",
+            content="temporal vencida",
+            expires_at=timezone.now() - timedelta(days=1),
+        )
+        fresh = AssistantMemory.objects.create(
+            user=self.user,
+            category=AssistantMemory.Category.OTHER,
+            key="fresh_note",
+            content="temporal vigente",
+            expires_at=timezone.now() + timedelta(days=5),
+        )
+        call_command("purge_expired_memories", stdout=StringIO())
+        self.assertFalse(AssistantMemory.objects.filter(pk=expired.pk).exists())
+        self.assertTrue(AssistantMemory.objects.filter(pk=fresh.pk).exists())

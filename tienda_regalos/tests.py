@@ -342,3 +342,80 @@ class SecurityRegressionTests(TestCase):
         admin_csp = admin_response["Content-Security-Policy"]
         admin_script_src = next(p.strip() for p in admin_csp.split(";") if p.strip().startswith("script-src"))
         self.assertIn("'unsafe-inline'", admin_script_src)
+
+
+class IndustrialGradeTests(TestCase):
+    def setUp(self):
+        cache.clear()
+
+    def test_signup_rate_limit_aplica_en_ruta_real_crear(self):
+        signup_url = reverse("account_signup")
+        self.assertEqual(signup_url, "/cuenta/crear/")
+        with override_settings(CUSTOMER_SIGNUP_MAX_ATTEMPTS=2, CUSTOMER_SIGNUP_BLOCK_MINUTES=5):
+            r1 = self.client.post(signup_url, {}, REMOTE_ADDR="198.51.100.42")
+            r2 = self.client.post(signup_url, {}, REMOTE_ADDR="198.51.100.42")
+            r3 = self.client.post(signup_url, {}, REMOTE_ADDR="198.51.100.42")
+        self.assertEqual(r1.status_code, 200)
+        self.assertEqual(r2.status_code, 200)
+        self.assertEqual(r3.status_code, 429)
+
+    def test_request_id_middleware_genera_y_propaga_header(self):
+        response = self.client.get(reverse("healthz"))
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.get("X-Request-ID"))
+
+        custom_id = "req-trace-12345678"
+        response2 = self.client.get(reverse("healthz"), HTTP_X_REQUEST_ID=custom_id)
+        self.assertEqual(response2.get("X-Request-ID"), custom_id)
+
+        # Malicious header should be replaced safely
+        response3 = self.client.get(reverse("healthz"), HTTP_X_REQUEST_ID="bad\nheader!!")
+        self.assertNotEqual(response3.get("X-Request-ID"), "bad\nheader!!")
+
+    def test_healthz_y_readyz_responden_json(self):
+        h = self.client.get(reverse("healthz"))
+        self.assertEqual(h.status_code, 200)
+        self.assertEqual(h.json(), {"status": "ok"})
+
+        r = self.client.get(reverse("readyz"))
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(r.json()["status"], "ready")
+        self.assertTrue(r.json()["checks"]["database"])
+        self.assertTrue(r.json()["checks"]["cache"])
+
+    def test_handlers_de_error_y_csrf_failure_renderizan(self):
+        from django.test import RequestFactory
+        from tienda_regalos.seo_views import custom_400, custom_403, custom_500, csrf_failure
+
+        rf = RequestFactory()
+        req = rf.get("/")
+        self.assertEqual(custom_400(req, Exception("bad")).status_code, 400)
+        self.assertEqual(custom_403(req, Exception("denied")).status_code, 403)
+        self.assertEqual(custom_500(req).status_code, 500)
+        csrf_resp = csrf_failure(req, reason="token missing")
+        self.assertEqual(csrf_resp.status_code, 403)
+        self.assertContains(csrf_resp, "Tu formulario venci", status_code=403)
+
+    def test_sitemap_cache_se_invalida_al_crear_producto(self):
+        from productos.models import Producto
+
+        first = self.client.get(reverse("sitemap_xml"))
+        self.assertEqual(first.status_code, 200)
+        p = Producto.objects.create(nombre="Producto Sitemap", precio=50000, stock=5)
+        second = self.client.get(reverse("sitemap_xml"))
+        self.assertContains(second, f"/producto/{p.id}/")
+
+    def test_json_formatter_emite_json_valido_con_request_id(self):
+        import logging
+        from tienda_regalos.logging import JsonFormatter, set_current_request_id
+
+        set_current_request_id("trace-abc-99999")
+        try:
+            record = logging.LogRecord("storefront.test", logging.WARNING, __file__, 1, "boom", (), None)
+            payload = json.loads(JsonFormatter().format(record))
+        finally:
+            set_current_request_id("-")
+        self.assertEqual(payload["level"], "WARNING")
+        self.assertEqual(payload["request_id"], "trace-abc-99999")
+        self.assertEqual(payload["message"], "boom")
+        self.assertIn("ts", payload)

@@ -1153,3 +1153,36 @@ class UltraCorreccionRegressionTests(TestCase):
                     flags=re.IGNORECASE,
                 )
                 self.assertEqual(inline_scripts, [])
+
+    def test_openai_circuit_breaker_abre_y_sirve_fallback(self):
+        from unittest import mock
+        from django.core.cache import cache
+        from .assistant_service import (
+            ASSISTANT_CB_FAILS_KEY,
+            ASSISTANT_CB_OPEN_KEY,
+            AssistantProviderError,
+            get_assistant_reply,
+        )
+
+        cache.clear()
+        with mock.patch.dict("os.environ", {"OPENAI_API_KEY": "sk-test-key"}), mock.patch(
+            "productos.assistant_service._call_openai_responses_api",
+            side_effect=AssistantProviderError("down"),
+        ) as mocked_call:
+            for _ in range(3):
+                reply = get_assistant_reply("hola")
+                self.assertEqual(reply["mode"], "fallback")
+            self.assertTrue(cache.get(ASSISTANT_CB_OPEN_KEY))
+            # Next call must skip provider entirely while circuit is open.
+            reply_open = get_assistant_reply("hola")
+            self.assertEqual(reply_open["mode"], "fallback")
+            self.assertEqual(mocked_call.call_count, 3)
+        cache.delete(ASSISTANT_CB_FAILS_KEY)
+        cache.delete(ASSISTANT_CB_OPEN_KEY)
+
+    def test_optimize_media_images_rechaza_fuera_de_media_root(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            call_command("optimize_media_images", path="productos/static")

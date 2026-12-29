@@ -27,6 +27,9 @@ _DEV_COMMANDS = {
     "createsuperuser",
     "collectstatic",
     "cleanup_empty_carts",
+    "cleanup_orphan_personalizations",
+    "purge_expired_memories",
+    "clearsessions",
     "audit_unused_media",
     "optimize_media_images",
 }
@@ -96,6 +99,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "tienda_regalos.middleware.RequestIDMiddleware",
     "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.middleware.gzip.GZipMiddleware",
     "tienda_regalos.middleware.AdminRateLimitMiddleware",
@@ -142,6 +146,9 @@ DATABASES = {
     "default": {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": BASE_DIR / "db.sqlite3",
+        "OPTIONS": {
+            "timeout": 20,
+        },
     }
 }
 
@@ -216,6 +223,9 @@ LOGOUT_REDIRECT_URL = "inicio"
 
 CSRF_COOKIE_HTTPONLY = True
 CSRF_COOKIE_SAMESITE = "Lax"
+CSRF_FAILURE_VIEW = "tienda_regalos.seo_views.csrf_failure"
+
+ADMIN_URL = os.getenv("DJANGO_ADMIN_URL", "admin/").strip("/") + "/"
 
 X_FRAME_OPTIONS = "DENY"
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -236,16 +246,51 @@ TELEMETRY_EVENTS_PER_MINUTE = env_int("DJANGO_TELEMETRY_EVENTS_PER_MINUTE", 90, 
 BUSINESS_WHATSAPP_NUMBER = os.getenv("BUSINESS_WHATSAPP_NUMBER", "573116262155")
 RESERVE_STOCK_ON_QUOTE = env_bool("DJANGO_RESERVE_STOCK_ON_QUOTE", True)
 
+ASSISTANT_CB_FAILURE_THRESHOLD = env_int("DJANGO_ASSISTANT_CB_FAILURE_THRESHOLD", 3, minimum=1)
+ASSISTANT_CB_OPEN_SECONDS = env_int("DJANGO_ASSISTANT_CB_OPEN_SECONDS", 60, minimum=5)
+MAX_EXPORT_ROWS = env_int("DJANGO_MAX_EXPORT_ROWS", 5000, minimum=10)
+
+_LOG_FORMATTER = "json" if (not DEBUG and not TESTING) else "simple"
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "filters": {
+        "request_id": {
+            "()": "tienda_regalos.logging.RequestIDFilter",
+        },
+    },
     "formatters": {
-        "simple": {"format": "{levelname} {name} {message}", "style": "{"},
+        "simple": {
+            "format": "{asctime} {levelname} [{request_id}] {name} {message}",
+            "style": "{",
+        },
+        "json": {
+            "()": "tienda_regalos.logging.JsonFormatter",
+        },
     },
     "handlers": {
-        "console": {"class": "logging.StreamHandler", "formatter": "simple"},
+        "console": {
+            "class": "logging.StreamHandler",
+            "formatter": _LOG_FORMATTER,
+            "filters": ["request_id"],
+        },
     },
     "loggers": {
+        "django.request": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_REQUEST_LOG_LEVEL", "ERROR"),
+            "propagate": False,
+        },
+        "django.security": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_SECURITY_LOG_LEVEL", "WARNING"),
+            "propagate": False,
+        },
+        "storefront.requests": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_REQUEST_LOG_LEVEL", "WARNING"),
+            "propagate": False,
+        },
         "storefront.events": {
             "handlers": ["console"],
             "level": os.getenv("DJANGO_TELEMETRY_LOG_LEVEL", "INFO"),
@@ -256,8 +301,26 @@ LOGGING = {
             "level": os.getenv("DJANGO_SECURITY_LOG_LEVEL", "WARNING"),
             "propagate": False,
         },
+        "storefront.assistant": {
+            "handlers": ["console"],
+            "level": os.getenv("DJANGO_ASSISTANT_LOG_LEVEL", "INFO"),
+            "propagate": False,
+        },
     },
 }
+
+SENTRY_DSN = os.getenv("SENTRY_DSN", "").strip()
+if SENTRY_DSN and not TESTING:
+    try:
+        import sentry_sdk
+
+        sentry_sdk.init(
+            dsn=SENTRY_DSN,
+            send_default_pii=False,
+            traces_sample_rate=float(os.getenv("SENTRY_TRACES_SAMPLE_RATE", "0.05")),
+        )
+    except ImportError:
+        pass
 
 
 # PRODUCCIÓN

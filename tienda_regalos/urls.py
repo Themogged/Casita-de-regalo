@@ -4,17 +4,21 @@ from django.contrib import admin
 from django.urls import include, path
 from django.views.generic import RedirectView
 
-from .seo_views import robots_txt, sitemap_xml
+from .seo_views import healthz, readyz, robots_txt, sitemap_xml
 from .telemetry_views import collect_event
 
 
+handler400 = "tienda_regalos.seo_views.custom_400"
+handler403 = "tienda_regalos.seo_views.custom_403"
 handler404 = "tienda_regalos.seo_views.custom_404"
+handler500 = "tienda_regalos.seo_views.custom_500"
 
 
 admin.site.site_header = "Casita de Regalos"
 admin.site.site_title = "Casita de Regalos"
 admin.site.index_title = "Centro de gestión"
 
+_admin_path = f"{getattr(settings, 'ADMIN_URL', 'admin/').strip('/')}/"
 
 urlpatterns = [
     path(
@@ -33,7 +37,9 @@ urlpatterns = [
         ),
         name="apple_touch_icon",
     ),
-    path("admin/", admin.site.urls),
+    path("healthz/", healthz, name="healthz"),
+    path("readyz/", readyz, name="readyz"),
+    path(_admin_path, admin.site.urls),
     path("robots.txt", robots_txt, name="robots_txt"),
     path("sitemap.xml", sitemap_xml, name="sitemap_xml"),
     path("eventos/", collect_event, name="collect_event"),

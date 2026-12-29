@@ -1,5 +1,6 @@
 import csv
 
+from django.conf import settings
 from django.contrib import admin, messages
 from django.db.models import Count, Q
 from django.http import HttpResponse
@@ -325,6 +326,7 @@ class ProductoAdmin(admin.ModelAdmin):
 
     @admin.action(description='Exportar productos seleccionados a CSV')
     def exportar_productos_csv(self, request, queryset):
+        max_rows = getattr(settings, 'MAX_EXPORT_ROWS', 5000)
         response = HttpResponse(content_type='text/csv; charset=utf-8')
         response['Content-Disposition'] = 'attachment; filename="productos-casita.csv"'
         response.write('\ufeff')
@@ -345,17 +347,18 @@ class ProductoAdmin(admin.ModelAdmin):
             ]
         )
 
-        productos = queryset.select_related('categoria').annotate(
-            galeria_count=Count('imagenes', distinct=True),
-        ).order_by('categoria__nombre', 'nombre')
-        for producto in productos:
+        productos = (
+            queryset.select_related('categoria')
+            .annotate(galeria_count=Count('imagenes', distinct=True))
+            .order_by('categoria__nombre', 'nombre')[:max_rows]
+        )
+        for producto in productos.iterator(chunk_size=250):
             if producto.stock <= 0:
                 estado = 'agotado'
             elif producto.stock <= 3:
                 estado = 'stock bajo'
             else:
                 estado = 'disponible'
-
             writer.writerow(
                 [
                     producto.pk,
@@ -370,7 +373,6 @@ class ProductoAdmin(admin.ModelAdmin):
                     producto.fecha_creacion.isoformat() if producto.fecha_creacion else '',
                 ]
             )
-
         return response
 
 
