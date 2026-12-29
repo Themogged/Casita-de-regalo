@@ -1,10 +1,10 @@
 /* ==========================================================================
-   VFX Atelier — Casita de Regalos
-   Soft-rose editorial luxury motion layer (GPU-only, 0 layout shift)
+   VFX Atelier v2 — Casita de Regalos
+   Unmistakable soft-rose editorial luxury motion (GPU-only, CSP strict)
    ========================================================================== */
 
 @media (prefers-reduced-motion: no-preference) {
-    /* Native View Transitions between storefront pages */
+    /* Native View Transitions between pages */
     @view-transition {
         navigation: auto;
     }
@@ -14,7 +14,7 @@
     }
 
     ::view-transition-new(root) {
-        animation: vfxPageIn 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+        animation: vfxPageIn 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
     @keyframes vfxPageOut {
@@ -27,56 +27,172 @@
         to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Hero cinematic curtain reveal (does not delay video playback) */
-    .hero-process-panel {
-        animation: vfxHeroCurtain 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
-        will-change: clip-path, opacity;
+    /* ----------------------------------------------------------------------
+       1. Scroll Progress Silk Ribbon (top of viewport)
+       ---------------------------------------------------------------------- */
+    .vfx-scroll-progress {
+        position: fixed;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 3px;
+        transform-origin: 0 50%;
+        transform: scaleX(var(--vfx-scroll, 0));
+        background: linear-gradient(90deg, #f9a8c7 0%, #d7266d 48%, #f4c76a 100%);
+        box-shadow: 0 1px 10px rgba(215, 38, 109, 0.45);
+        z-index: 9995;
+        pointer-events: none;
     }
 
-    @keyframes vfxHeroCurtain {
-        from {
-            clip-path: inset(0 0 0 12% round 28px);
-            opacity: 0.55;
-        }
-        to {
-            clip-path: inset(0 0 0 0 round 28px);
-            opacity: 1;
-        }
+    /* ----------------------------------------------------------------------
+       2. Frosted Editorial Header & Category Strip
+       ---------------------------------------------------------------------- */
+    .site-header {
+        background: rgba(255, 250, 252, 0.78) !important;
+        backdrop-filter: blur(18px) saturate(145%);
+        -webkit-backdrop-filter: blur(18px) saturate(145%);
+        border-bottom: 1px solid rgba(235, 189, 210, 0.55) !important;
+        box-shadow: 0 10px 32px rgba(132, 18, 68, 0.065) !important;
     }
 
-    /* Subtle hero headline lift */
-    .home-hero .hero-copy > .section-kicker,
-    .home-hero .hero-copy > .hero-title,
-    .home-hero .hero-copy > .hero-intro {
+    .category-strip {
+        background: rgba(255, 251, 253, 0.76) !important;
+        backdrop-filter: blur(14px) saturate(135%);
+        -webkit-backdrop-filter: blur(14px) saturate(135%);
+    }
+
+    /* ----------------------------------------------------------------------
+       3. Desktop Hero Aurora Stage (.desktop-store-intro[hidden])
+       ---------------------------------------------------------------------- */
+    .desktop-store-intro[hidden] {
+        position: relative !important;
+        overflow: hidden !important;
+        isolation: isolate;
+        margin: 12px auto 26px !important;
+        padding: 46px 32px 44px !important;
+        border-radius: 30px !important;
+        border: 1px solid rgba(240, 198, 217, 0.78) !important;
+        background:
+            radial-gradient(640px circle at 14% 18%, rgba(249, 168, 199, 0.52), transparent 58%),
+            radial-gradient(560px circle at 86% 24%, rgba(244, 199, 106, 0.34), transparent 55%),
+            radial-gradient(540px circle at 54% 96%, rgba(196, 181, 253, 0.32), transparent 58%),
+            linear-gradient(145deg, rgba(255, 250, 253, 0.96), rgba(255, 240, 247, 0.92)) !important;
+        box-shadow:
+            0 28px 65px -26px rgba(180, 35, 94, 0.24),
+            0 0 0 1px rgba(255, 255, 255, 0.8) inset !important;
+    }
+
+    .desktop-store-intro[hidden]::before {
+        content: "";
+        position: absolute;
+        inset: -35%;
+        z-index: -1;
+        pointer-events: none;
+        background:
+            radial-gradient(circle at 30% 40%, rgba(255, 200, 224, 0.65), transparent 36%),
+            radial-gradient(circle at 72% 35%, rgba(247, 213, 116, 0.45), transparent 34%),
+            radial-gradient(circle at 55% 75%, rgba(215, 38, 109, 0.16), transparent 40%);
+        animation: vfxAuroraDrift 11s ease-in-out infinite alternate;
+        filter: blur(26px);
+    }
+
+    .desktop-store-intro[hidden]::after {
+        content: "";
+        position: absolute;
+        top: -25%;
+        left: -45%;
+        width: 34%;
+        height: 150%;
+        z-index: 0;
+        pointer-events: none;
+        background: linear-gradient(
+            106deg,
+            transparent 0%,
+            rgba(255, 255, 255, 0.08) 38%,
+            rgba(255, 255, 255, 0.56) 50%,
+            rgba(244, 199, 106, 0.22) 58%,
+            transparent 100%
+        );
+        transform: rotate(14deg);
+        animation: vfxHeroSheen 7.5s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+    }
+
+    .desktop-store-intro[hidden] > * {
+        position: relative;
+        z-index: 1;
+    }
+
+    @keyframes vfxAuroraDrift {
+        0% { transform: translate(-4%, -2%) scale(1) rotate(0deg); }
+        50% { transform: translate(4%, 3%) scale(1.06) rotate(4deg); }
+        100% { transform: translate(-2%, 4%) scale(1.03) rotate(-3deg); }
+    }
+
+    @keyframes vfxHeroSheen {
+        0%, 15% { transform: translateX(0) rotate(14deg); opacity: 0; }
+        28% { opacity: 0.9; }
+        55% { transform: translateX(520%) rotate(14deg); opacity: 0; }
+        100% { transform: translateX(520%) rotate(14deg); opacity: 0; }
+    }
+
+    /* Metallic champagne-rose shimmer on hero display title */
+    .desktop-store-intro h1#atelier-title {
+        background: linear-gradient(
+            105deg,
+            #5a1533 0%,
+            #9e1d54 32%,
+            #d7266d 48%,
+            #c78d24 56%,
+            #9e1d54 68%,
+            #5a1533 100%
+        );
+        background-size: 240% 100%;
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent !important;
+        animation: vfxTitleShimmer 6.5s ease-in-out infinite, vfxCopyRise 720ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    @keyframes vfxTitleShimmer {
+        0%, 100% { background-position: 0% 50%; }
+        50% { background-position: 100% 50%; }
+    }
+
+    .desktop-store-intro > .section-kicker,
+    .desktop-store-intro > .atelier-intro-sentiment,
+    .desktop-store-intro > p,
+    .desktop-store-intro > .atelier-intro-actions {
         animation: vfxCopyRise 760ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    .home-hero .hero-copy > .hero-title {
-        animation-delay: 80ms;
+    .desktop-store-intro > .atelier-intro-sentiment { animation-delay: 110ms; }
+    .desktop-store-intro > p:not(.atelier-intro-sentiment) { animation-delay: 170ms; }
+    .desktop-store-intro > .atelier-intro-actions { animation-delay: 230ms; }
+
+    /* Mobile hero curtain reveal (does not delay video playback) */
+    .hero-process-panel {
+        animation: vfxHeroCurtain 950ms cubic-bezier(0.22, 1, 0.36, 1) both;
     }
 
-    .home-hero .hero-copy > .hero-intro {
-        animation-delay: 160ms;
+    @keyframes vfxHeroCurtain {
+        from { clip-path: inset(0 0 0 10% round 28px); opacity: 0.6; }
+        to { clip-path: inset(0 0 0 0 round 28px); opacity: 1; }
     }
 
     @keyframes vfxCopyRise {
-        from {
-            opacity: 0.01;
-            transform: translateY(14px);
-        }
-        to {
-            opacity: 1;
-            transform: translateY(0);
-        }
+        from { opacity: 0.01; transform: translateY(16px); }
+        to { opacity: 1; transform: translateY(0); }
     }
 
-    /* Scroll reveal (JS only adds .vfx-will-reveal below the fold) */
+    /* ----------------------------------------------------------------------
+       4. Scroll Reveals (below-the-fold only)
+       ---------------------------------------------------------------------- */
     .vfx-will-reveal {
         opacity: 0;
-        transform: translateY(20px) scale(0.985);
+        transform: translateY(24px) scale(0.975);
         transition:
-            opacity 620ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms),
-            transform 680ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms);
+            opacity 640ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms),
+            transform 700ms cubic-bezier(0.22, 1, 0.36, 1) var(--vfx-delay, 0ms);
     }
 
     .vfx-will-reveal.is-vfx-visible {
@@ -84,51 +200,58 @@
         transform: translateY(0) scale(1);
     }
 
-    /* Specular satin sweep + ambient rose spotlight on product & designer cards */
-    .product-card,
+    /* ----------------------------------------------------------------------
+       5. Product Cards & Designer Preview — Unmistakable Luxury 3D VFX
+          (uses .page-shell selector to beat desktop-atelier.css specificity)
+       ---------------------------------------------------------------------- */
+    .page-shell .product-card,
     .designer-preview-frame {
         --vfx-tilt-x: 0deg;
         --vfx-tilt-y: 0deg;
         --vfx-spot-x: 50%;
         --vfx-spot-y: 35%;
-        position: relative;
-        overflow: hidden;
+        position: relative !important;
+        overflow: hidden !important;
         isolation: isolate;
+        transition:
+            transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+            box-shadow 360ms cubic-bezier(0.22, 1, 0.36, 1),
+            border-color 280ms ease !important;
     }
 
-    .product-card::before,
+    .page-shell .product-card::before,
     .designer-preview-frame::before {
         content: "";
         position: absolute;
         inset: 0;
         pointer-events: none;
         background: radial-gradient(
-            320px circle at var(--vfx-spot-x) var(--vfx-spot-y),
-            rgba(249, 168, 199, 0.22),
-            rgba(244, 199, 106, 0.08) 38%,
+            360px circle at var(--vfx-spot-x) var(--vfx-spot-y),
+            rgba(249, 168, 199, 0.34),
+            rgba(244, 199, 106, 0.16) 36%,
             transparent 66%
         );
         opacity: 0;
-        transition: opacity 280ms ease;
+        transition: opacity 240ms ease;
         z-index: 2;
     }
 
-    .product-card::after,
+    .page-shell .product-card::after,
     .designer-preview-frame::after {
         content: "";
         position: absolute;
-        top: -20%;
-        left: -65%;
-        width: 52%;
-        height: 140%;
+        top: -25%;
+        left: -70%;
+        width: 56%;
+        height: 150%;
         pointer-events: none;
         background: linear-gradient(
             108deg,
             transparent 0%,
-            rgba(255, 255, 255, 0.08) 36%,
-            rgba(255, 255, 255, 0.42) 50%,
-            rgba(244, 199, 106, 0.16) 58%,
-            rgba(255, 255, 255, 0.05) 68%,
+            rgba(255, 255, 255, 0.08) 32%,
+            rgba(255, 255, 255, 0.62) 50%,
+            rgba(244, 199, 106, 0.28) 58%,
+            rgba(255, 255, 255, 0.06) 68%,
             transparent 100%
         );
         transform: translateX(0) rotate(12deg);
@@ -136,62 +259,88 @@
         z-index: 3;
     }
 
-    .designer-preview-frame.is-vfx-morphing::after {
-        opacity: 1;
-        animation: vfxSpecularSweep 860ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-    }
-
-    .designer-preview-frame.is-vfx-morphing [data-designer-preview-image] img {
-        animation: vfxGiftMorph 520ms cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    @keyframes vfxGiftMorph {
-        0% { transform: scale(0.96); filter: blur(1.5px); opacity: 0.78; }
-        55% { transform: scale(1.035); filter: blur(0); opacity: 1; }
-        100% { transform: scale(1); filter: blur(0); opacity: 1; }
-    }
-
-    @keyframes vfxSpecularSweep {
-        0% {
-            transform: translateX(0) rotate(12deg);
-            opacity: 0;
-        }
-        18% {
-            opacity: 1;
-        }
-        100% {
-            transform: translateX(360%) rotate(12deg);
-            opacity: 0;
-        }
-    }
-
-    /* Fine-pointer desktop 3D tilt & sheen */
     @media (hover: hover) and (pointer: fine) {
-        .product-card.is-vfx-tilting,
-        .designer-preview-frame.is-vfx-tilting {
-            transform: perspective(1000px) rotateX(var(--vfx-tilt-x)) rotateY(var(--vfx-tilt-y)) translateY(-3px);
-            transition: transform 90ms linear, box-shadow 260ms ease;
+        .page-shell .product-card:hover,
+        .designer-preview-frame:hover {
+            border-color: rgba(215, 38, 109, 0.38) !important;
+            box-shadow:
+                0 24px 52px -18px rgba(180, 35, 94, 0.3),
+                0 8px 20px -10px rgba(244, 199, 106, 0.32),
+                0 0 0 1px rgba(244, 199, 106, 0.42) !important;
         }
 
-        .product-card:hover::before,
+        .page-shell .product-card.is-vfx-tilting,
+        .designer-preview-frame.is-vfx-tilting {
+            transform: perspective(950px) rotateX(var(--vfx-tilt-x)) rotateY(var(--vfx-tilt-y)) translateY(-6px) !important;
+            transition: transform 70ms linear, box-shadow 260ms ease, border-color 240ms ease !important;
+        }
+
+        .page-shell .product-card:hover::before,
         .designer-preview-frame:hover::before {
             opacity: 1;
         }
 
-        .product-card:hover::after {
-            animation: vfxSpecularSweep 920ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        .page-shell .product-card:hover::after {
+            animation: vfxSpecularSweep 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+        }
+
+        .page-shell .product-card .product-media img {
+            transition: transform 520ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+        }
+
+        .page-shell .product-card:hover .product-media img {
+            transform: scale(1.06) !important;
         }
     }
 
-    /* Silky tactile buttons with subtle sheen */
+    /* Designer morph pulse */
+    .designer-preview-frame.is-vfx-morphing::after {
+        opacity: 1;
+        animation: vfxSpecularSweep 880ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .designer-preview-frame.is-vfx-morphing [data-designer-preview-image] img {
+        animation: vfxGiftMorph 540ms cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    .designer-preview-frame {
+        box-shadow: 0 26px 60px -22px color-mix(in srgb, var(--designer-color, #f9a8c7) 75%, transparent) !important;
+    }
+
+    @keyframes vfxGiftMorph {
+        0% { transform: scale(0.94); filter: blur(2px); opacity: 0.72; }
+        55% { transform: scale(1.045); filter: blur(0); opacity: 1; }
+        100% { transform: scale(1); filter: blur(0); opacity: 1; }
+    }
+
+    @keyframes vfxSpecularSweep {
+        0% { transform: translateX(0) rotate(12deg); opacity: 0; }
+        16% { opacity: 1; }
+        100% { transform: translateX(380%) rotate(12deg); opacity: 0; }
+    }
+
+    /* Process video card luxury hover frame (autoplay untouched) */
+    .process-video-item {
+        transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 360ms ease !important;
+    }
+
+    @media (hover: hover) and (pointer: fine) {
+        .process-video-item:hover {
+            transform: translateY(-5px) !important;
+            box-shadow: 0 20px 44px -18px rgba(180, 35, 94, 0.28) !important;
+        }
+    }
+
+    /* ----------------------------------------------------------------------
+       6. Tactile Silk Buttons + Metallic Sweep
+       ---------------------------------------------------------------------- */
     .btn,
     .designer-gift-cta {
         position: relative;
         overflow: hidden;
         transition:
             transform 180ms cubic-bezier(0.22, 1, 0.36, 1),
-            box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1),
-            filter 200ms ease;
+            box-shadow 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
     }
 
     .btn::after,
@@ -200,13 +349,13 @@
         position: absolute;
         top: 0;
         left: -120%;
-        width: 75%;
+        width: 72%;
         height: 100%;
         pointer-events: none;
         background: linear-gradient(
             105deg,
             transparent 0%,
-            rgba(255, 255, 255, 0.34) 50%,
+            rgba(255, 255, 255, 0.45) 50%,
             transparent 100%
         );
         transform: skewX(-18deg);
@@ -214,61 +363,63 @@
 
     .btn:active,
     .designer-gift-cta:active {
-        transform: scale(0.968);
+        transform: scale(0.955) !important;
     }
 
     @media (hover: hover) and (pointer: fine) {
         .btn:hover::after,
         .designer-gift-cta:hover::after {
-            animation: vfxBtnSheen 760ms cubic-bezier(0.22, 1, 0.36, 1);
+            animation: vfxBtnSheen 720ms cubic-bezier(0.22, 1, 0.36, 1);
         }
     }
 
     @keyframes vfxBtnSheen {
         from { left: -120%; }
-        to { left: 155%; }
+        to { left: 160%; }
     }
 
-    /* Cart counter spring bounce on add */
+    /* Cart counter spring bounce */
     .cart-count.is-vfx-pop {
-        animation: vfxCartPop 520ms cubic-bezier(0.34, 1.56, 0.64, 1);
+        animation: vfxCartPop 540ms cubic-bezier(0.34, 1.56, 0.64, 1) !important;
     }
 
     @keyframes vfxCartPop {
         0% { transform: scale(1); }
-        34% { transform: scale(1.42); }
-        68% { transform: scale(0.92); }
+        32% { transform: scale(1.52); }
+        68% { transform: scale(0.9); }
         100% { transform: scale(1); }
     }
 
-    /* Cora breathing aura while minimized */
-    .assistant-toggle[aria-expanded="false"] {
-        animation: vfxCoraHalo 3.2s ease-in-out infinite;
+    /* Click ripple ring */
+    .vfx-ripple-ring {
+        position: fixed;
+        width: 18px;
+        height: 18px;
+        border-radius: 999px;
+        border: 2px solid #f4c76a;
+        box-shadow: 0 0 18px rgba(215, 38, 109, 0.55);
+        pointer-events: none;
+        z-index: 9989;
+        transform: translate(-50%, -50%) scale(0.6);
+        animation: vfxRippleOut 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
     }
 
-    .assistant-toggle[aria-expanded="false"] .assistant-mascot-frame {
-        animation: vfxCoraFloat 3.8s ease-in-out infinite;
+    @keyframes vfxRippleOut {
+        0% { opacity: 0.95; transform: translate(-50%, -50%) scale(0.6); }
+        100% { opacity: 0; transform: translate(-50%, -50%) scale(5.4); }
     }
 
-    @keyframes vfxCoraHalo {
-        0%, 100% {
-            box-shadow:
-                0 12px 28px rgba(132, 18, 68, 0.2),
-                0 0 0 0 rgba(215, 38, 109, 0.28);
-        }
-        50% {
-            box-shadow:
-                0 16px 34px rgba(132, 18, 68, 0.26),
-                0 0 0 9px rgba(215, 38, 109, 0);
-        }
+    /* Ambient Hero Particle Canvas + Burst Canvas */
+    .vfx-hero-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        z-index: 0;
+        border-radius: inherit;
     }
 
-    @keyframes vfxCoraFloat {
-        0%, 100% { transform: translateY(0); }
-        50% { transform: translateY(-2.5px); }
-    }
-
-    /* Floating canvas for golden petals & sparkles (0% CPU when idle) */
     .vfx-petal-canvas {
         position: fixed;
         inset: 0;
@@ -278,17 +429,27 @@
         z-index: 9990;
     }
 
-    /* Glass softness on cart drawer */
+    /* Glass drawer */
     .cart-drawer {
-        backdrop-filter: blur(14px);
-        -webkit-backdrop-filter: blur(14px);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
     }
 
-    /* Designer frame ambient glow bloom */
-    .designer-preview-frame {
-        transition:
-            box-shadow 480ms cubic-bezier(0.22, 1, 0.36, 1),
-            border-color 480ms ease;
-        box-shadow: 0 22px 54px -22px color-mix(in srgb, var(--designer-color, #f9a8c7) 68%, transparent);
+    /* Cora aura boost while minimized */
+    .assistant-toggle[aria-expanded="false"] {
+        animation: vfxCoraAura 3s ease-in-out infinite !important;
+    }
+
+    @keyframes vfxCoraAura {
+        0%, 100% {
+            box-shadow:
+                0 12px 28px rgba(132, 18, 68, 0.24),
+                0 0 0 0 rgba(215, 38, 109, 0.38);
+        }
+        50% {
+            box-shadow:
+                0 18px 36px rgba(132, 18, 68, 0.32),
+                0 0 0 12px rgba(215, 38, 109, 0);
+        }
     }
 }

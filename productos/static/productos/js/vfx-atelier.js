@@ -12,7 +12,158 @@
     const hasFinePointer = window.matchMedia("(hover: hover) and (pointer: fine)").matches;
 
     /* ----------------------------------------------------------------------
-       1. Golden Petal & Champagne Sparkle Canvas (0% CPU when idle)
+       1. Scroll Progress Silk Ribbon
+       ---------------------------------------------------------------------- */
+    function initScrollProgress() {
+        const bar = document.createElement("div");
+        bar.className = "vfx-scroll-progress";
+        bar.setAttribute("aria-hidden", "true");
+        document.body.appendChild(bar);
+
+        let pending = false;
+        const update = () => {
+            pending = false;
+            const max = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+            const ratio = Math.min(1, Math.max(0, window.scrollY / max));
+            bar.style.setProperty("--vfx-scroll", ratio.toFixed(4));
+        };
+
+        window.addEventListener(
+            "scroll",
+            () => {
+                if (pending) return;
+                pending = true;
+                window.requestAnimationFrame(update);
+            },
+            { passive: true },
+        );
+        update();
+    }
+
+    /* ----------------------------------------------------------------------
+       2. Ambient Floating Petals & Gold Dust on Desktop Hero Stage
+          (automatically pauses when hero scrolls out of view!)
+       ---------------------------------------------------------------------- */
+    function initHeroAmbient() {
+        if (isConstrained) return;
+        const hero = document.querySelector(".desktop-store-intro");
+        if (!hero || getComputedStyle(hero).display === "none") return;
+
+        const heroCanvas = document.createElement("canvas");
+        heroCanvas.className = "vfx-hero-canvas";
+        heroCanvas.setAttribute("aria-hidden", "true");
+        hero.prepend(heroCanvas);
+
+        const hctx = heroCanvas.getContext("2d");
+        let width = 0;
+        let height = 0;
+        let running = false;
+        let rafId = null;
+
+        const motes = [];
+        const colors = ["#f9a8c7", "#d7266d", "#f4c76a", "#fae29c", "#d8b4fe"];
+
+        const resize = () => {
+            const rect = hero.getBoundingClientRect();
+            const dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = rect.width;
+            height = rect.height;
+            heroCanvas.width = Math.max(1, Math.floor(width * dpr));
+            heroCanvas.height = Math.max(1, Math.floor(height * dpr));
+            hctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        };
+
+        const seed = () => {
+            motes.length = 0;
+            for (let i = 0; i < 18; i += 1) {
+                const isSpark = i % 3 === 0;
+                motes.push({
+                    x: Math.random() * Math.max(width, 600),
+                    y: Math.random() * Math.max(height, 260),
+                    vx: (Math.random() - 0.5) * 0.28,
+                    vy: -0.18 - Math.random() * 0.34,
+                    size: isSpark ? 3.5 + Math.random() * 3.5 : 5 + Math.random() * 5,
+                    rot: Math.random() * Math.PI * 2,
+                    vRot: (Math.random() - 0.5) * 0.025,
+                    phase: Math.random() * Math.PI * 2,
+                    alpha: 0.32 + Math.random() * 0.42,
+                    color: colors[i % colors.length],
+                    isSpark,
+                });
+            }
+        };
+
+        const drawMote = (m) => {
+            hctx.save();
+            hctx.translate(m.x, m.y);
+            hctx.rotate(m.rot);
+            hctx.globalAlpha = m.alpha;
+            hctx.fillStyle = m.color;
+            if (m.isSpark) {
+                const s = m.size;
+                hctx.beginPath();
+                hctx.moveTo(0, -s);
+                hctx.lineTo(s * 0.26, -s * 0.26);
+                hctx.lineTo(s, 0);
+                hctx.lineTo(s * 0.26, s * 0.26);
+                hctx.lineTo(0, s);
+                hctx.lineTo(-s * 0.26, s * 0.26);
+                hctx.lineTo(-s, 0);
+                hctx.lineTo(-s * 0.26, -s * 0.26);
+                hctx.closePath();
+                hctx.fill();
+            } else {
+                hctx.beginPath();
+                hctx.ellipse(0, 0, m.size, m.size * 0.5, 0, 0, Math.PI * 2);
+                hctx.fill();
+            }
+            hctx.restore();
+        };
+
+        const frame = () => {
+            if (!running) {
+                rafId = null;
+                return;
+            }
+            hctx.clearRect(0, 0, width, height);
+            for (let i = 0; i < motes.length; i += 1) {
+                const m = motes[i];
+                m.phase += 0.022;
+                m.x += m.vx + Math.sin(m.phase) * 0.25;
+                m.y += m.vy;
+                m.rot += m.vRot;
+                if (m.y < -18) {
+                    m.y = height + 14;
+                    m.x = Math.random() * width;
+                }
+                if (m.x < -18) m.x = width + 14;
+                if (m.x > width + 18) m.x = -14;
+                drawMote(m);
+            }
+            rafId = window.requestAnimationFrame(frame);
+        };
+
+        resize();
+        seed();
+        window.addEventListener("resize", resize, { passive: true });
+
+        if ("IntersectionObserver" in window) {
+            const obs = new IntersectionObserver(
+                (entries) => {
+                    running = entries[0]?.isIntersecting === true;
+                    if (running && !rafId) rafId = window.requestAnimationFrame(frame);
+                },
+                { threshold: 0.05 },
+            );
+            obs.observe(hero);
+        } else {
+            running = true;
+            rafId = window.requestAnimationFrame(frame);
+        }
+    }
+
+    /* ----------------------------------------------------------------------
+       3. Golden Petal & Champagne Sparkle Burst Canvas (0% CPU when idle)
        ---------------------------------------------------------------------- */
     const PETAL_COLORS = ["#f9a8c7", "#d7266d", "#f4c76a", "#fff0f6", "#fae29c"];
     const GOLD_COLORS = ["#f4c76a", "#fae29c", "#d9a441", "#f9a8c7"];
@@ -41,27 +192,37 @@
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
+    function spawnRipple(x, y) {
+        const ring = document.createElement("span");
+        ring.className = "vfx-ripple-ring";
+        ring.style.left = `${x}px`;
+        ring.style.top = `${y}px`;
+        document.body.appendChild(ring);
+        window.setTimeout(() => ring.remove(), 700);
+    }
+
     function spawnBurst(originX, originY, mode) {
         if (isConstrained) return;
         ensureCanvas();
-        const count = mode === "checkout" ? 28 : 18;
+        spawnRipple(originX, originY);
+        const count = mode === "checkout" ? 34 : 26;
         const palette = mode === "checkout" ? GOLD_COLORS : PETAL_COLORS;
 
         for (let i = 0; i < count; i += 1) {
-            const angle = -Math.PI / 2 + (Math.random() - 0.5) * 1.95;
-            const speed = 2.4 + Math.random() * (mode === "checkout" ? 5.8 : 4.6);
+            const angle = -Math.PI / 2 + (Math.random() - 0.5) * 2.15;
+            const speed = 2.8 + Math.random() * (mode === "checkout" ? 6.4 : 5.4);
             const isSpark = i % 3 === 0;
             particles.push({
                 x: originX,
                 y: originY,
                 vx: Math.cos(angle) * speed,
-                vy: Math.sin(angle) * speed - 1.3,
-                size: isSpark ? 3.2 + Math.random() * 3.4 : 4.8 + Math.random() * 4.8,
+                vy: Math.sin(angle) * speed - 1.5,
+                size: isSpark ? 3.8 + Math.random() * 3.8 : 5.5 + Math.random() * 5.2,
                 rot: Math.random() * Math.PI * 2,
                 vRot: (Math.random() - 0.5) * 0.16,
                 sway: Math.random() * Math.PI * 2,
                 life: 1,
-                decay: 0.012 + Math.random() * 0.012,
+                decay: 0.01 + Math.random() * 0.011,
                 color: palette[i % palette.length],
                 isSpark,
             });
@@ -107,7 +268,7 @@
         for (let i = 0; i < particles.length; i += 1) {
             const pt = particles[i];
             pt.sway += 0.08;
-            pt.x += pt.vx + Math.sin(pt.sway) * 0.42;
+            pt.x += pt.vx + Math.sin(pt.sway) * 0.48;
             pt.y += pt.vy;
             pt.vy += 0.14;
             pt.vx *= 0.985;
@@ -136,7 +297,6 @@
         });
     }
 
-    /* Track last clicked action button so particles burst from its exact center */
     let lastOrigin = null;
     document.addEventListener(
         "click",
@@ -163,7 +323,6 @@
         }
     });
 
-    /* Celebration burst when a valid WhatsApp checkout form is submitted */
     document.addEventListener("submit", (event) => {
         const form = event.target.closest(".js-whatsapp-checkout-form");
         if (!form || !form.checkValidity()) return;
@@ -174,7 +333,7 @@
     });
 
     /* ----------------------------------------------------------------------
-       2. Scroll-triggered Stagger Reveals (below-the-fold only)
+       4. Scroll-triggered Stagger Reveals (below-the-fold only)
        ---------------------------------------------------------------------- */
     function initScrollReveals() {
         if (!("IntersectionObserver" in window)) return;
@@ -190,7 +349,7 @@
                 entries.forEach((entry) => {
                     if (!entry.isIntersecting) return;
                     const el = entry.target;
-                    el.style.setProperty("--vfx-delay", `${Math.min(batchIndex * 55, 275)}ms`);
+                    el.style.setProperty("--vfx-delay", `${Math.min(batchIndex * 60, 300)}ms`);
                     el.classList.add("is-vfx-visible");
                     obs.unobserve(el);
                     batchIndex += 1;
@@ -208,11 +367,11 @@
     }
 
     /* ----------------------------------------------------------------------
-       3. Subtle Luxury 3D Tilt & Cursor Spotlight (desktop fine pointer only)
+       5. Luxury 3D Tilt & Cursor Spotlight (desktop fine pointer only)
        ---------------------------------------------------------------------- */
     function initTiltCards() {
         if (!hasFinePointer || isConstrained) return;
-        const maxDeg = 4.6;
+        const maxDeg = 6.2;
 
         document.addEventListener(
             "pointermove",
@@ -249,7 +408,7 @@
     }
 
     /* ----------------------------------------------------------------------
-       4. Gift Designer Palette Morph Pulse
+       6. Gift Designer Palette Morph Pulse
        ---------------------------------------------------------------------- */
     function initDesignerMorph() {
         const designer = document.querySelector("[data-gift-designer]");
@@ -268,9 +427,8 @@
         });
     }
 
-    /* ----------------------------------------------------------------------
-       5. Subtle Re-init after AJAX catalog updates
-       ---------------------------------------------------------------------- */
+    initScrollProgress();
+    initHeroAmbient();
     initScrollReveals();
     initTiltCards();
     initDesignerMorph();
