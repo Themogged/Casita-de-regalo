@@ -1,4 +1,4 @@
-asgiref==3.11.1
+asgiref==3.14.0
 Django==6.0.8
 pillow==12.3.0
 sqlparse==0.5.5
