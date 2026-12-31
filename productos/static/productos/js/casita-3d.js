@@ -17,7 +17,9 @@ const connection = navigator.connection || navigator.mozConnection || navigator.
 const saveData = connection?.saveData === true;
 const isMobileViewport = () => window.matchMedia("(max-width: 767px)").matches;
 const isLowPower =
-    saveData || (typeof navigator.hardwareConcurrency === "number" && navigator.hardwareConcurrency <= 2);
+    saveData ||
+    (typeof navigator.hardwareConcurrency === "number" && navigator.hardwareConcurrency <= 2) ||
+    (typeof navigator.deviceMemory === "number" && navigator.deviceMemory <= 2);
 
 const scriptEl = document.currentScript || document.querySelector("script[data-casita-3d-entry]");
 const THREE_URL = scriptEl?.dataset.threeUrl || "/static/productos/js/vendor/three.module.min.js";
@@ -25,13 +27,29 @@ const THREE_URL = scriptEl?.dataset.threeUrl || "/static/productos/js/vendor/thr
 function hasWebGL() {
     try {
         const testCanvas = document.createElement("canvas");
-        return Boolean(
-            window.WebGLRenderingContext &&
-                (testCanvas.getContext("webgl2") || testCanvas.getContext("webgl")),
-        );
+        if (!window.WebGLRenderingContext) return false;
+        const context = testCanvas.getContext("webgl2") || testCanvas.getContext("webgl");
+        if (!context) return false;
+        context.getExtension("WEBGL_lose_context")?.loseContext();
+        return true;
     } catch {
         return false;
     }
+}
+
+function observeElementResize(element, callback) {
+    if (typeof ResizeObserver !== "undefined") {
+        try {
+            const observer = new ResizeObserver(callback);
+            observer.observe(element);
+            return () => observer.disconnect();
+        } catch {
+            // Keep a window-resize fallback for browsers with partial support.
+        }
+    }
+
+    window.addEventListener("resize", callback, { passive: true });
+    return () => window.removeEventListener("resize", callback);
 }
 
 let threePromise = null;
@@ -70,8 +88,8 @@ function buildStudioEnvironment(THREE, renderer) {
     addSoftbox(0xfff1f6, 3.2, [-6, 6, 5], [7, 5, 1]);
     // Fill softbox (champagne gold right)
     addSoftbox(0xffe9ba, 2.1, [7, 3, 4], [6, 4.5, 1]);
-    // Rim strip (soft lavender back)
-    addSoftbox(0xe2d4ff, 2.4, [0, 5, -7], [10, 2.5, 1]);
+    // Petal-tinted rim strip
+    addSoftbox(0xf2d5de, 2.2, [0, 5, -7], [10, 2.5, 1]);
     // Cream bounce floor
     addSoftbox(0xfff7f0, 1.35, [0, -6, 0], [18, 18, 1]);
     // Overhead diffuse ceiling
@@ -107,13 +125,13 @@ function createMaterials(THREE) {
             clearcoat: 0.35,
             clearcoatRoughness: 0.3,
         }),
-        boxLavender: new THREE.MeshPhysicalMaterial({
-            color: 0xdcccf8,
+        boxPetal: new THREE.MeshPhysicalMaterial({
+            color: 0xf0d9e1,
             roughness: 0.42,
             metalness: 0.02,
             clearcoat: 0.28,
             sheen: 0.3,
-            sheenColor: new THREE.Color(0xf3ecff),
+            sheenColor: new THREE.Color(0xfff2f5),
         }),
         satinRose: new THREE.MeshPhysicalMaterial({
             color: 0xd7467e,
@@ -408,6 +426,8 @@ function mountHero3D(THREE) {
     renderer.toneMappingExposure = 1.06;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     host.classList.add("has-casita-3d");
+    let contextLost = false;
+    let rafId = null;
 
     const scene = new THREE.Scene();
     const envTex = buildStudioEnvironment(THREE, renderer);
@@ -458,11 +478,11 @@ function mountHero3D(THREE) {
     const sphereSpecs = isMobile
         ? [
               [leftWing, 0.25, -0.35, 0.75, mats.pearl, 0.85],
-              [rightWing, -0.25, 0.32, 0.68, mats.boxLavender, 0.9],
+              [rightWing, -0.25, 0.32, 0.68, mats.boxPetal, 0.9],
           ]
         : [
               [leftWing, 0.95, -0.68, 0.7, mats.pearl, 1.05],
-              [leftWing, -1.02, 0.72, -0.5, mats.boxLavender, 1.28],
+              [leftWing, -1.02, 0.72, -0.5, mats.boxPetal, 1.28],
               [rightWing, -0.92, -0.68, 0.74, mats.champagneGold, 0.76],
               [rightWing, 1.02, 0.76, -0.65, mats.pearl, 1.25],
           ];
@@ -545,8 +565,9 @@ function mountHero3D(THREE) {
 
     const resize = () => {
         const rect = host.getBoundingClientRect();
-        const w = Math.max(1, rect.width);
-        const h = Math.max(1, rect.height);
+        if (rect.width < 1 || rect.height < 1 || contextLost) return;
+        const w = rect.width;
+        const h = rect.height;
         renderer.setSize(w, h, false);
         const aspect = w / h;
         camera.aspect = aspect;
@@ -571,14 +592,21 @@ function mountHero3D(THREE) {
         }
     };
     resize();
-    window.addEventListener("resize", resize, { passive: true });
+    const stopResizeObservation = observeElementResize(host, resize);
 
     let visible = true;
-    let rafId = null;
     const startTime = performance.now();
+    const onContextLost = () => {
+        contextLost = true;
+        host.classList.remove("has-casita-3d");
+        host.classList.add("casita-3d-context-lost");
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = null;
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost, { once: true });
 
     const animate = (now) => {
-        if (!visible || document.hidden) {
+        if (!visible || document.hidden || contextLost) {
             rafId = null;
             return;
         }
@@ -613,7 +641,7 @@ function mountHero3D(THREE) {
     });
 
     const start = () => {
-        if (!rafId && visible && !document.hidden) {
+        if (rafId === null && visible && !document.hidden && !contextLost) {
             rafId = window.requestAnimationFrame(animate);
         }
     };
@@ -631,12 +659,15 @@ function mountHero3D(THREE) {
 
     return () => {
         io.disconnect();
-        if (rafId) cancelAnimationFrame(rafId);
-        window.removeEventListener("resize", resize);
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        stopResizeObservation();
+        canvas.removeEventListener("webglcontextlost", onContextLost);
         host.removeEventListener("pointermove", onPointer);
         host.removeEventListener("pointerleave", onLeave);
         document.removeEventListener("visibilitychange", start);
         host.classList.remove("has-casita-3d");
+        host.classList.remove("casita-3d-context-lost");
+        delete host.dataset.casita3dMounted;
         disposeSceneResources(scene);
         envTex.dispose();
         renderer.dispose();
@@ -675,6 +706,17 @@ function mountSpotlightPedestal(THREE) {
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     renderer.outputColorSpace = THREE.SRGBColorSpace;
+    let renderUnavailable = false;
+    let visible = false;
+    let rafId = null;
+    const onContextLost = () => {
+        renderUnavailable = true;
+        stage.classList.remove("is-3d-ready");
+        stage.classList.add("is-fallback");
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = null;
+    };
+    canvas.addEventListener("webglcontextlost", onContextLost, { once: true });
 
     const scene = new THREE.Scene();
     const envTex = buildStudioEnvironment(THREE, renderer);
@@ -766,7 +808,11 @@ function mountSpotlightPedestal(THREE) {
         },
         undefined,
         () => {
+            renderUnavailable = true;
+            stage.classList.remove("is-3d-ready");
             stage.classList.add("is-fallback");
+            if (rafId !== null) cancelAnimationFrame(rafId);
+            rafId = null;
         },
     );
 
@@ -841,21 +887,20 @@ function mountSpotlightPedestal(THREE) {
 
     const resize = () => {
         const rect = canvas.parentElement.getBoundingClientRect();
-        const w = Math.max(1, rect.width);
-        const h = Math.max(1, rect.height);
+        if (rect.width < 1 || rect.height < 1 || renderUnavailable) return;
+        const w = rect.width;
+        const h = rect.height;
         renderer.setSize(w, h, false);
         camera.aspect = w / h;
         camera.updateProjectionMatrix();
     };
     resize();
-    window.addEventListener("resize", resize, { passive: true });
+    const stopResizeObservation = observeElementResize(canvas.parentElement, resize);
 
-    let visible = false;
-    let rafId = null;
     const startTime = performance.now();
 
     const animate = (now) => {
-        if (!visible || document.hidden) {
+        if (!visible || document.hidden || renderUnavailable) {
             rafId = null;
             return;
         }
@@ -877,7 +922,7 @@ function mountSpotlightPedestal(THREE) {
     };
 
     const start = () => {
-        if (!rafId && visible && !document.hidden) {
+        if (rafId === null && visible && !document.hidden && !renderUnavailable) {
             rafId = window.requestAnimationFrame(animate);
         }
     };
@@ -894,11 +939,13 @@ function mountSpotlightPedestal(THREE) {
 
     return () => {
         io.disconnect();
-        if (rafId) cancelAnimationFrame(rafId);
-        window.removeEventListener("resize", resize);
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        stopResizeObservation();
+        canvas.removeEventListener("webglcontextlost", onContextLost);
         stage.removeEventListener("pointermove", onMove);
         stage.removeEventListener("pointerleave", onLeave);
         document.removeEventListener("visibilitychange", start);
+        delete stage.dataset.casita3dMounted;
         disposeSceneResources(scene);
         envTex.dispose();
         renderer.dispose();
